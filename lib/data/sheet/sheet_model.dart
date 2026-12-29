@@ -1016,6 +1016,136 @@ class Workbook implements EvalHost {
     }
   }
 
+  /// Fügt im Bereich leere Zellen ein bzw. löscht ihn und rückt nur diesen Streifen nach:
+  /// [down] = senkrecht (Zellen nach unten/oben), sonst waagerecht (nach rechts/links).
+  /// Gibt `false` zurück, ohne etwas zu ändern, bei Blattschutz, bei verbundenen Zellen,
+  /// die nur teilweise im Streifen liegen, oder wenn Inhalt aus dem Blatt fiele.
+  /// Diagramme, bedingte Formate und Datenprüfungen bleiben stehen.
+  bool shiftCells(int si, int c1, int r1, int c2, int r2, {required bool down, required bool insert}) {
+    if (si < 0 || si >= sheets.length || sheets[si].protected) return false;
+    final sh = sheets[si];
+    final lo = down ? c1 : r1, hi = down ? c2 : r2;
+    final at = down ? r1 : c1;
+    final count = down ? r2 - r1 + 1 : c2 - c1 + 1;
+    final limit = down ? maxSheetRows : maxSheetCols;
+    bool inBand(int col, int row) => (down ? col : row) >= lo && (down ? col : row) <= hi;
+    for (final m in sh.merges) {
+      final a = down ? m.c1 : m.r1, b = down ? m.c2 : m.r2;
+      final end = down ? m.r2 : m.c2;
+      if (end >= at && b >= lo && a <= hi && (a < lo || b > hi)) return false;
+    }
+    if (insert) {
+      for (final e in sh.cells.entries) {
+        final col = Sheet.colOf(e.key), row = Sheet.rowOf(e.key);
+        final v = down ? row : col;
+        if (e.value.raw.isNotEmpty && inBand(col, row) && v >= at && v + count >= limit) return false;
+      }
+    }
+    int? move(int v) {
+      if (v < at) return v;
+      if (insert) return v + count >= limit ? null : v + count;
+      return v < at + count ? null : v - count;
+    }
+
+    Map<int, T> shifted<T>(Map<int, T> from) {
+      final out = <int, T>{};
+      from.forEach((k, value) {
+        final col = Sheet.colOf(k), row = Sheet.rowOf(k);
+        if (!inBand(col, row)) {
+          out[k] = value;
+          return;
+        }
+        final nv = move(down ? row : col);
+        if (nv != null) out[Sheet.key(down ? col : nv, down ? nv : row)] = value;
+      });
+      return out;
+    }
+
+    void replace<T>(Map<int, T> map) {
+      final next = shifted(map);
+      map
+        ..clear()
+        ..addAll(next);
+    }
+
+    replace(sh.cells);
+    replace(sh.links);
+    replace(sh.notes);
+    replace(sh.base);
+
+    final merges = <MergeRange>[];
+    for (final m in sh.merges) {
+      final a = down ? m.c1 : m.r1, b = down ? m.c2 : m.r2;
+      if (a < lo || b > hi) {
+        merges.add(m);
+        continue;
+      }
+      final na = move(down ? m.r1 : m.c1), nb = move(down ? m.r2 : m.c2);
+      if (na == null || nb == null) continue;
+      merges.add(down ? MergeRange(m.c1, na, m.c2, nb) : MergeRange(na, m.r1, nb, m.r2));
+    }
+    sh.merges
+      ..clear()
+      ..addAll(merges);
+
+    RefNode at2(RefNode r, int v) => RefNode(down ? r.col : v, down ? v : r.row, sheet: r.sheet, absCol: r.absCol, absRow: r.absRow);
+    Node adjust(Node n, String own) {
+      bool here(RefNode r) => (r.sheet ?? own).toLowerCase() == sh.name.toLowerCase();
+      Node go(Node n) {
+        if (n is RefNode) {
+          if (!here(n) || !inBand(n.col, n.row)) return n;
+          final nv = move(down ? n.row : n.col);
+          return nv == null ? const ErrNode(SheetError.ref) : at2(n, nv);
+        }
+        if (n is RangeNode) {
+          // Nur Bereiche, die ganz im Streifen liegen, wandern (wie bei Excel).
+          if (!here(n.a) || !inBand(n.a.col, n.a.row) || !inBand(n.b.col, n.b.row)) return n;
+          final a = down ? n.a.row : n.a.col, b = down ? n.b.row : n.b.col;
+          int na, nb;
+          if (insert) {
+            na = a >= at ? a + count : a;
+            nb = b >= at ? b + count : b;
+          } else {
+            na = a < at ? a : (a >= at + count ? a - count : at);
+            nb = b < at ? b : (b >= at + count ? b - count : at - 1);
+          }
+          if (nb < na || nb >= limit) return const ErrNode(SheetError.ref);
+          return RangeNode(at2(n.a, na), at2(n.b, nb));
+        }
+        if (n is ParenNode) return ParenNode(go(n.e));
+        if (n is UnaryNode) return UnaryNode(n.op, go(n.e));
+        if (n is PercentNode) return PercentNode(go(n.e));
+        if (n is BinaryNode) return BinaryNode(n.op, go(n.l), go(n.r));
+        if (n is CallNode) return CallNode(n.name, [for (final a in n.args) go(a)]);
+        return n;
+      }
+
+      return go(n);
+    }
+
+    for (final s in sheets) {
+      for (final cell in s.cells.values) {
+        if (!cell.raw.startsWith('=')) continue;
+        final p = cell.parsed.formula;
+        if (p == null) continue;
+        final before = formulaText(p), after = formulaText(adjust(p, s.name));
+        if (before != after) cell.setRaw('=$after');
+      }
+      s.dirty();
+    }
+    for (final k in names.keys.toList()) {
+      try {
+        final p = FormulaParser.parse(names[k]!);
+        final before = formulaText(p), after = formulaText(adjust(p, sh.name));
+        if (before != after) names[k] = after;
+      } on FormulaParseException {
+        // unlesbarer Name bleibt, wie er ist
+      }
+    }
+    _changed();
+    return true;
+  }
+
   bool insertCols(int si, int at, int count) => _restructure(si, false, at, count);
 
   bool deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);

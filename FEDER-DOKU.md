@@ -2795,3 +2795,10 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 ## Speichern unter (2.13.0)
 
 - Dokument und Tabelle haben im Menü „Speichern unter (Kopie) …“: Name und Zielort selbst wählen: in der Ablage (Ordner nach Wahl, verschlüsselt) oder an einem anderen Ort über den Android-Dialog (Word bzw. Excel, unverschlüsselt). Das offene Original bleibt unverändert geöffnet.
+
+## Tabelle: Markieren, Zellen verschieben, Größen, Druck (2.13.0)
+
+- Wischen über die Spaltenbuchstaben bzw. Zeilennummern markiert mehrere ganze Spalten/Zeilen; langer Druck auf die Markierung öffnet das Menü. Dort lässt sich nicht mehr über die Köpfe scrollen.
+- Langer Druck auf eine Zelle oder in die markierte Fläche öffnet das Menü: Kopieren, Ausschneiden, Einfügen, Zellen einfügen/löschen (rechts/unten bzw. links/oben, ganze Zeilen/Spalten), Inhalte löschen, optimale Breite/Höhe. Diagramme, bedingte Formate und Datenprüfungen wandern beim Verschieben einzelner Zellen nicht mit.
+- Optimale Breite/Höhe auch per Doppeltipp auf die Trennlinie im Kopf.
+- Druck: „Alles auf eine Seite“ vergrößert oder verkleinert auf die ganze Seite (mittig), dazu „Alle Spalten auf eine Seite“ und „Alle Zeilen auf eine Seite“. Langer Text läuft wie am Bildschirm in leere Nachbarzellen und wird nicht mehr abgeschnitten.

@@ -1248,6 +1248,27 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final a = _dragAnchor;
     if (a == null) return;
     _lastPtr = p;
+    final head = _headDrag;
+    if (head != null) {
+      const edge = 36.0;
+      final h = head ? _hc : _vc;
+      final pos = head ? p.dx : p.dy;
+      final end = head ? _vp.width : _vp.height;
+      final start = head ? _geom.headW + _geom.fw : _geom.headH + _geom.fh;
+      if (h.hasClients) {
+        if (pos > end - edge) h.jumpTo(math.min(h.position.maxScrollExtent, h.offset + 14));
+        if (pos < start + edge && h.offset > 0) h.jumpTo(math.max(0, h.offset - 14));
+      }
+      final g = _geom;
+      setState(() {
+        if (head) {
+          _ec = g.colAt(_cx(math.max(p.dx, g.headW + 1)));
+        } else {
+          _er = g.rowAt(_cy(math.max(p.dy, g.headH + 1)));
+        }
+      });
+      return;
+    }
     // am Rand weiterscrollen
     const edge = 36.0;
     if (_hc.hasClients && _vc.hasClients) {
@@ -1867,11 +1888,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final sh = wb.sheets[_si];
     final r = _rng;
     _pushUndo();
-    for (var c = r.c1; c <= r.c2; c++) {
+    for (var c = r.c1; c <= r.c2 && c <= math.max(sh.maxCol, r.c1); c++) {
       var w = 40.0;
       for (var row = 0; row <= sh.maxRow; row++) {
         final cell = sh.at(c, row);
-        if (cell == null || cell.raw.isEmpty) continue;
+        if (cell == null || cell.raw.isEmpty || sh.mergeAt(c, row) != null) continue;
         final tp = TextPainter(
           text: TextSpan(
             text: wb.displayAt(_si, c, row),
@@ -1881,10 +1902,132 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         )..layout();
         w = math.max(w, tp.width + 16);
       }
-      wb.setColWidth(_si, c, math.min(400, w.ceilToDouble()));
+      wb.setColWidth(_si, c, math.min(900, w.ceilToDouble()));
     }
     _touch();
     setState(() {});
+  }
+
+  /// Optimale Höhe der markierten Zeilen nach dem höchsten Inhalt.
+  void _autoFitRows() {
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    final r = _rng;
+    _pushUndo();
+    for (var row = r.r1; row <= r.r2 && row <= math.max(sh.maxRow, r.r1); row++) {
+      var h = GridGeom.defRowH;
+      for (var c = 0; c <= sh.maxCol; c++) {
+        final cell = sh.at(c, row);
+        if (cell == null || cell.raw.isEmpty || sh.mergeAt(c, row) != null) continue;
+        final wrap = cell.style.wrap;
+        final tp = TextPainter(
+          text: TextSpan(text: wb.displayAt(_si, c, row), style: GridGeom.textStyle(cell.style, 1)),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: wrap ? math.max(16, (sh.colWidths[c] ?? GridGeom.defColW) - 8) : double.infinity);
+        h = math.max(h, tp.height + 10);
+      }
+      wb.setRowHeight(_si, row, math.min(900, h.ceilToDouble()));
+    }
+    _touch();
+    setState(() {});
+  }
+
+  /// Menü zu den markierten Zellen (nach langem Druck), wie das Kontextmenü am Rechner.
+  Future<void> _cellMenu(Offset global) async {
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size),
+      items: const [
+        PopupMenuItem(key: Key('cell-copy'), value: 'copy', child: Text('Kopieren')),
+        PopupMenuItem(value: 'cut', child: Text('Ausschneiden')),
+        PopupMenuItem(value: 'paste', child: Text('Einfügen')),
+        PopupMenuDivider(),
+        PopupMenuItem(key: Key('cell-insert'), value: 'ins', child: Text('Zellen einfügen …')),
+        PopupMenuItem(key: Key('cell-delete'), value: 'del', child: Text('Zellen löschen …')),
+        PopupMenuItem(value: 'clear', child: Text('Inhalte löschen')),
+        PopupMenuDivider(),
+        PopupMenuItem(value: 'fitc', child: Text('Optimale Spaltenbreite')),
+        PopupMenuItem(value: 'fitr', child: Text('Optimale Zeilenhöhe')),
+      ],
+    );
+    if (v == null || !mounted) return;
+    switch (v) {
+      case 'copy':
+        await _copy();
+      case 'cut':
+        await _copy(cut: true);
+      case 'paste':
+        await _paste();
+      case 'clear':
+        final r = _rng;
+        _pushUndo();
+        _wb!.clearRange(_si, r.c1, r.r1, r.c2, r.r2);
+        _touch();
+        setState(_syncField);
+      case 'fitc':
+        _autoFit();
+      case 'fitr':
+        _autoFitRows();
+      case 'ins' || 'del':
+        await _shiftDialog(v == 'ins');
+    }
+  }
+
+  Future<void> _shiftDialog(bool insert) async {
+    final r = _rng;
+    final rows = r.r2 - r.r1 + 1, cols = r.c2 - r.c1 + 1;
+    final v = await showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text(insert ? 'Zellen einfügen' : 'Zellen löschen'),
+        children: [
+          SimpleDialogOption(key: const Key('shift-h'), onPressed: () => Navigator.pop(c, 'h'), child: Text(insert ? 'Zellen nach rechts schieben' : 'Zellen nach links schieben')),
+          SimpleDialogOption(key: const Key('shift-v'), onPressed: () => Navigator.pop(c, 'v'), child: Text(insert ? 'Zellen nach unten schieben' : 'Zellen nach oben schieben')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, 'r'), child: Text('Ganze Zeilen ($rows)')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, 'c'), child: Text('Ganze Spalten ($cols)')),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    if (v == 'r') return _applyStructure(true, insert, r.r1, rows);
+    if (v == 'c') return _applyStructure(false, insert, r.c1, cols);
+    _pushUndo();
+    if (!_wb!.shiftCells(_si, r.c1, r.r1, r.c2, r.r2, down: v == 'v', insert: insert)) {
+      _undo.removeLast();
+      _snack('Das geht hier nicht: Blattschutz, verbundene Zellen oder Blattrand sind im Weg.');
+      return;
+    }
+    _touch();
+    setState(_syncField);
+  }
+
+  // Ziehen über die Spalten- bzw. Zeilenköpfe markiert ganze Spalten/Zeilen.
+  bool? _headDrag;
+
+  void _headStart(bool col, Offset p) {
+    final g = _geom;
+    _commit();
+    final idx = col ? g.colAt(_cx(p.dx)) : g.rowAt(_cy(p.dy));
+    _headDrag = col;
+    _dragAnchor = col ? (c: idx, r: 0) : (c: 0, r: idx);
+    _lastPtr = p;
+    _startAuto();
+    HapticFeedback.selectionClick();
+    setState(() {
+      _ac = col ? idx : 0;
+      _ar = col ? 0 : idx;
+      _ec = col ? idx : _cols - 1;
+      _er = col ? _rows - 1 : idx;
+      _syncField();
+    });
+  }
+
+  void _headEnd() {
+    _headDrag = null;
+    _dragAnchor = null;
+    _autoTimer?.cancel();
   }
 
   // ------------------------------------------------------------ Blätter
@@ -2865,6 +3008,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 child: Text(_wb!.sheets[_si].rowBreaks.contains(r.r1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
               ),
               const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
+              const PopupMenuItem(value: 'fit', child: Text('Optimale Zeilenhöhe')),
               const PopupMenuItem(value: 'hide', child: Text('Zeilen ausblenden')),
               const PopupMenuItem(value: 'unhide', child: Text('Angrenzende ausgeblendete Zeilen einblenden')),
               const PopupMenuItem(value: 'unhideall', child: Text('Alle Zeilen im Blatt einblenden')),
@@ -2892,7 +3036,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           await _rowHeight();
         }
       case 'fit':
-        _autoFit();
+        col ? _autoFit() : _autoFitRows();
       case 'hide':
         _pushUndo();
         final sh = _wb!.sheets[_si];
@@ -4117,12 +4261,18 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               final p = d.localPosition;
               final g = _geom;
               if ((p.dx < g.headW) != (p.dy < g.headH)) {
-                final ox = _hc.hasClients ? _hc.offset : 0.0;
-                final oy = _vc.hasClients ? _vc.offset : 0.0;
-                if (p.dy < g.headH) {
-                  _headerMenu(true, g.colAt(_cx(p.dx)), d.globalPosition);
+                final col = p.dy < g.headH;
+                final idx = col ? g.colAt(_cx(p.dx)) : g.rowAt(_cy(p.dy));
+                final r = _rng;
+                final inside = col
+                    ? (r.r1 == 0 && r.r2 >= _rows - 1 && idx >= r.c1 && idx <= r.c2)
+                    : (r.c1 == 0 && r.c2 >= _cols - 1 && idx >= r.r1 && idx <= r.r2);
+                _menuPt = d.globalPosition;
+                // Auf einer schon markierten Spalte/Zeile bleibt die Markierung stehen.
+                if (inside) {
+                  _headerMenu(col, idx, d.globalPosition);
                 } else {
-                  _headerMenu(false, g.rowAt(_cy(p.dy)), d.globalPosition);
+                  _headStart(col, p);
                 }
                 return;
               }
@@ -4138,10 +4288,38 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                   return;
                 }
               }
+              _menuPt = d.globalPosition;
+              // Langer Druck in eine schon markierte Fläche behält sie und öffnet das Menü.
+              final hit = _editing || _single ? null : _cellAt(p);
+              if (hit != null) {
+                final r = _rng;
+                if (hit.c >= r.c1 && hit.c <= r.c2 && hit.r >= r.r1 && hit.r <= r.r2) {
+                  HapticFeedback.selectionClick();
+                  unawaited(_cellMenu(d.globalPosition));
+                  return;
+                }
+              }
+              _cellPress = !_editing && _cellAt(p) != null;
               _onLongStart(p);
             },
-            onLongPressMoveUpdate: (d) => _imageDrag != null ? _imageMove(d.localPosition) : (_chartDrag != null ? _chartMove(d.localPosition) : _onLongMove(d.localPosition)),
-            onLongPressEnd: (_) => _imageDrag != null ? _imageEnd() : (_chartDrag != null ? _chartEnd() : _onLongEnd()),
+            onLongPressMoveUpdate: (d) {
+              _menuPt = d.globalPosition;
+              _imageDrag != null ? _imageMove(d.localPosition) : (_chartDrag != null ? _chartMove(d.localPosition) : _onLongMove(d.localPosition));
+            },
+            onLongPressEnd: (_) {
+              if (_imageDrag != null) return _imageEnd();
+              if (_chartDrag != null) return _chartEnd();
+              final head = _headDrag;
+              if (head != null) {
+                _headEnd();
+                unawaited(_headerMenu(head, head ? _ac : _ar, _menuPt));
+                return;
+              }
+              _onLongEnd();
+              // Nur ohne Ziehen: Wer einen Bereich aufzieht, will danach meist die Werkzeugleiste.
+              if (_cellPress && _single) unawaited(_cellMenu(_menuPt));
+              _cellPress = false;
+            },
             dragStartBehavior: DragStartBehavior.down,
             onPanStart: _refMode ? (d) => _onLongStart(d.localPosition) : null,
             onPanUpdate: _refMode ? (d) => _onLongMove(d.localPosition) : null,
@@ -4269,6 +4447,44 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final ox = _hc.hasClients ? _hc.offset : 0.0;
     final oy = _vc.hasClients ? _vc.offset : 0.0;
     final kids = <Widget>[];
+    Offset local(Offset global) => (_gridKey.currentContext!.findRenderObject()! as RenderBox).globalToLocal(global);
+    if (!_editing) {
+      // Unter den Griffen: Wischen über die Köpfe markiert.
+      kids.add(
+        Positioned(
+          left: g.headW,
+          top: 0,
+          right: 0,
+          height: g.headH,
+          child: GestureDetector(
+            key: const Key('col-head-strip'),
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: (d) => _headStart(true, local(d.globalPosition)),
+            onHorizontalDragUpdate: (d) => _onLongMove(local(d.globalPosition)),
+            onHorizontalDragEnd: (_) => _headEnd(),
+            onHorizontalDragCancel: _headEnd,
+          ),
+        ),
+      );
+      kids.add(
+        Positioned(
+          left: 0,
+          top: g.headH,
+          bottom: 0,
+          width: g.headW,
+          child: GestureDetector(
+            key: const Key('row-head-strip'),
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onVerticalDragStart: (d) => _headStart(false, local(d.globalPosition)),
+            onVerticalDragUpdate: (d) => _onLongMove(local(d.globalPosition)),
+            onVerticalDragEnd: (_) => _headEnd(),
+            onVerticalDragCancel: _headEnd,
+          ),
+        ),
+      );
+    }
     final c0 = g.colAt(ox + g.fw);
     final c1 = g.colAt(ox + math.max(0, _vp.width - g.headW));
     final colIdx = <int>[for (var c = 0; c < g.fc; c++) c, for (var c = math.max(c0, g.fc); c <= c1 && c < g.cols; c++) c];
@@ -4332,6 +4548,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               setState(() {});
             },
             onVerticalDragEnd: (_) => _touch(),
+            onDoubleTap: () {
+              _ar = _er = r;
+              _ac = _ec = 0;
+              _autoFitRows();
+            },
           ),
         ),
       );
@@ -4397,6 +4618,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   Offset _knobPt = Offset.zero;
+  Offset _menuPt = Offset.zero;
+  var _cellPress = false;
 
   Widget _tool(IconData icon, String tip, VoidCallback? onTap, {bool on = false}) {
     return IconButton(

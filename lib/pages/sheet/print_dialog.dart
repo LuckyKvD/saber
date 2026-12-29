@@ -74,8 +74,9 @@ Future<PrintChoice?> showPrintDialog(
                     decoration: const InputDecoration(labelText: 'Größe'),
                     items: const [
                       DropdownMenuItem(value: PrintFit.none, child: Text('Maßstab in Prozent')),
-                      DropdownMenuItem(value: PrintFit.page, child: Text('Alles auf eine Seite')),
-                      DropdownMenuItem(value: PrintFit.width, child: Text('Auf Seitenbreite anpassen')),
+                      DropdownMenuItem(value: PrintFit.page, child: Text('Alles auf eine Seite (füllt das Blatt)')),
+                      DropdownMenuItem(value: PrintFit.width, child: Text('Alle Spalten auf eine Seite')),
+                      DropdownMenuItem(value: PrintFit.height, child: Text('Alle Zeilen auf eine Seite')),
                     ],
                     onChanged: (v) => setState(() => o.fit = v ?? o.fit),
                   ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show TextPainter, TextSpan;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -15,7 +16,7 @@ import 'package:saber/pages/sheet/sheet_grid.dart';
 
 enum PrintScope { selection, sheet, all }
 
-enum PrintFit { none, page, width }
+enum PrintFit { none, page, width, height }
 
 /// Einstellungen für Druck und PDF-Export einer Tabelle.
 class SheetPrintOptions {
@@ -37,7 +38,7 @@ class SheetPrintOptions {
     scope: scope,
     paper: p.paper,
     landscape: p.landscape,
-    fit: !p.fit ? PrintFit.none : (p.fitH == 0 ? PrintFit.width : PrintFit.page),
+    fit: !p.fit ? PrintFit.none : (p.fitH == 0 ? PrintFit.width : (p.fitW == 0 ? PrintFit.height : PrintFit.page)),
     percent: p.scale,
     gridlines: p.gridlines,
     headings: p.headings,
@@ -138,6 +139,34 @@ abstract class SheetPdf {
         .replaceAll('{Zeit}', '${two(now.hour)}:${two(now.minute)}');
   }
 
+  /// Letzte Spalte, bis zu der übergelaufener Text reicht (sonst würde eine Überschrift abgeschnitten).
+  static int _overflowCol(Workbook wb, int si, int last) {
+    final sh = wb.sheets[si];
+    var out = last;
+    sh.cells.forEach((key, cell) {
+      final st = cell.style;
+      if (cell.raw.isEmpty || st.wrap || st.align > 1) return;
+      final c = Sheet.colOf(key), r = Sheet.rowOf(key);
+      if (sh.mergeAt(c, r) != null) return;
+      final v = wb.valueAt(si, c, r);
+      if (v is! String) return;
+      final tp = TextPainter(text: TextSpan(text: formatValue(v, st.numFmt), style: GridGeom.textStyle(st, 1)), textDirection: TextDirection.ltr)..layout();
+      final need = tp.width + 8;
+      var w = 0.0;
+      var cc = c;
+      for (; cc < c + 50; cc++) {
+        if (cc > c && !(sh.at(cc, r)?.raw.isEmpty ?? true)) {
+          cc--;
+          break;
+        }
+        w += sh.colWidths[cc] ?? GridGeom.defColW;
+        if (w >= need) break;
+      }
+      if (cc > out) out = cc;
+    });
+    return out;
+  }
+
   /// [si]: aktuelles Blatt, [selection]: markierter Bereich (für [PrintScope.selection]).
   static Future<Uint8List> build(
     Workbook wb,
@@ -202,15 +231,27 @@ abstract class SheetPdf {
         if (sh.maxRow < 0 && sh.charts.isEmpty && sh.images.isEmpty && sh.merges.isEmpty) {
           continue; // leeres Blatt
         }
+        // Gefärbte oder umrahmte leere Zellen (z. B. Kalenderraster) gehören zum Blatt.
+        sh.cells.forEach((key, cell) {
+          if (cell.style.fill == null && cell.style.border == 0) return;
+          final c = Sheet.colOf(key), r = Sheet.rowOf(key);
+          if (c > c2 && c <= c2 + 50) c2 = c;
+          if (r > r2 && r <= r2 + 200) r2 = r;
+        });
+        c2 = math.max(c2, _overflowCol(wb, s, c2));
       }
       if (c2 > 2000) c2 = 2000;
       if (r2 > 20000) r2 = 20000;
       final g = GridGeom(wb, s, c2 + 1, r2 + 1, 1);
       final totalW = (g.colPos[c2 + 1] - g.colPos[c1]) * _pt;
       final totalH = (g.rowPos[r2 + 1] - g.rowPos[r1]) * _pt;
+      // „Alles auf eine Seite“ nutzt die Seite aus und vergrößert dafür auch;
+      // die beiden anderen Arten verkleinern nur.
+      final byW = (printW - hx) / math.max(1, totalW), byH = (printH - hy) / math.max(1, totalH);
       final scale = switch (o.fit) {
-        PrintFit.page => math.min(1.0, math.min((printW - hx) / math.max(1, totalW), (printH - hy) / math.max(1, totalH))),
-        PrintFit.width => math.min(1.0, (printW - hx) / math.max(1, totalW)),
+        PrintFit.page => math.min(4.0, math.min(byW, byH)),
+        PrintFit.width => math.min(1.0, byW),
+        PrintFit.height => math.min(1.0, byH),
         PrintFit.none => o.percent.clamp(10, 400) / 100,
       };
       final k = _pt * scale;
@@ -218,8 +259,8 @@ abstract class SheetPdf {
       final rr = sel == null ? page?.repeatRows : null, rc = sel == null ? page?.repeatCols : null;
       double span(List<double> pos, (int, int)? x, int count) => x == null || x.$2 >= count ? 0 : (pos[x.$2 + 1] - pos[x.$1]) * k;
       final repH = span(g.rowPos, rr, r2 + 1), repW = span(g.colPos, rc, c2 + 1);
-      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH - hy, sh.rowBreaks, extra: (start) => rr != null && start > rr.$2 ? repH : 0);
-      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW - hx, sh.colBreaks, extra: (start) => rc != null && start > rc.$2 ? repW : 0);
+      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH - hy, o.fit == PrintFit.page || o.fit == PrintFit.height ? const {} : sh.rowBreaks, extra: (start) => rr != null && start > rr.$2 ? repH : 0);
+      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW - hx, o.fit == PrintFit.page || o.fit == PrintFit.width ? const {} : sh.colBreaks, extra: (start) => rc != null && start > rc.$2 ? repW : 0);
       for (final cg in colG) {
         for (final rg in rowG) {
           plans.add(
@@ -228,6 +269,7 @@ abstract class SheetPdf {
               repeatRows: rr != null && repH > 0 && rg.$1 > rr.$2 ? rr : null,
               repeatCols: rc != null && repW > 0 && cg.$1 > rc.$2 ? rc : null,
               margins: (l: left, t: top, r: right, b: bottom),
+              center: o.fit == PrintFit.page,
             ),
           );
         }
@@ -317,12 +359,19 @@ abstract class SheetPdf {
           if (st.underline > 0) pw.TextDecoration.underline,
           if (st.strike) pw.TextDecoration.lineThrough,
         ];
+        // Wie am Bildschirm: Langer Text läuft in die leeren Zellen rechts daneben.
+        var right = rect.r;
+        if (align == 1 && v is String && !st.wrap && sh.mergeAt(c, r) == null) {
+          for (var cc = c + 1; cc <= c2 && (sh.at(cc, r)?.raw.isEmpty ?? true) && sh.mergeAt(cc, r) == null; cc++) {
+            right = xr(cc);
+          }
+        }
         texts.add(
           pw.Positioned(
             left: rect.l,
             top: rect.t,
             child: pw.SizedBox(
-              width: rect.r - rect.l,
+              width: right - rect.l,
               height: rect.b - rect.t,
               child: pw.ClipRect(
                 child: pw.Container(
@@ -452,7 +501,7 @@ abstract class SheetPdf {
       final m = p.margins;
       final page = sh.page;
       final printW = fmt.width - m.l - m.r;
-      final dx = page != null && page.centerH ? math.max(0.0, (printW - w) / 2) : 0.0;
+      final dx = p.center || page != null && page.centerH ? math.max(0.0, (printW - w) / 2) : 0.0;
       final dy = page != null && page.centerV ? math.max(0.0, (fmt.height - m.t - m.b - h) / 2) : 0.0;
 
       pw.Widget bar(String spec, double top) {
@@ -500,7 +549,8 @@ typedef Rect4 = ({double l, double t, double r, double b});
 typedef Color4 = int;
 
 class _Page {
-  _Page(this.si, this.geom, this.k, this.rows, this.cols, this.range, this.selectionOnly, {this.repeatRows, this.repeatCols, required this.margins});
+  _Page(this.si, this.geom, this.k, this.rows, this.cols, this.range, this.selectionOnly, {this.repeatRows, this.repeatCols, required this.margins, this.center = false});
+  final bool center;
   final (int, int)? repeatRows, repeatCols;
   final ({double l, double t, double r, double b}) margins;
   final int si;
