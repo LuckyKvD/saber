@@ -2809,3 +2809,4 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Statuszeile: Tabelle mit Blatt, Anzahl, Summe, Mittelwert der Markierung und Zoom; Dokument mit Seite, Wörtern, Zeichen.
 - Sind mehrere Dokumente oder Tabellen geöffnet worden, erscheinen Reiter zum Wechseln (bis 8, nur bis zum Neustart).
 - Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.
+- Bilder in Präsentationen werden beim Einfügen wie in Dokumenten verkleinert (höchstens 1920 px).

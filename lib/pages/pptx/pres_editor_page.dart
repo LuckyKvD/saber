@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/doc_images.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/page_jump.dart';
@@ -656,7 +657,10 @@ class _PresEditorPageState extends State<PresEditorPage> {
     try {
       final picked = await PhotoSources.pick(source, maxSize: 1920);
       for (final photo in picked) {
-        final codec = await ui.instantiateImageCodec(photo.bytes);
+        // Wie in Dokumenten verkleinern (JPEG 85, mit Transparenz PNG); nur übernehmen, wenn es kleiner wird.
+        final small = await prepareDocImage(photo.bytes, maxSide: 1920);
+        final bytes = small != null && small.data.length < photo.bytes.length ? small.data : photo.bytes;
+        final codec = await ui.instantiateImageCodec(bytes);
         final frame = await codec.getNextFrame();
         final iw = frame.image.width.toDouble(), ih = frame.image.height.toDouble();
         frame.image.dispose();
@@ -664,7 +668,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
         if (!mounted || iw <= 0 || ih <= 0) return;
         final scale = [_width * 0.6 / iw, _height * 0.6 / ih].reduce((a, b) => a < b ? a : b);
         final w = iw * scale, h = ih * scale;
-        _addShape(PptxShape(kind: PptxKind.image, x: (_width - w) / 2, y: (_height - h) / 2, w: w, h: h, image: photo.bytes));
+        _addShape(PptxShape(kind: PptxKind.image, x: (_width - w) / 2, y: (_height - h) / 2, w: w, h: h, image: bytes));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Bild nicht eingefügt: $e')));
@@ -917,6 +921,213 @@ class _PresEditorPageState extends State<PresEditorPage> {
             ],
           ]),
         ]),
+      ],
+    );
+  }
+
+  Widget _canvas() {
+    return Center(
+      child: AspectRatio(
+        aspectRatio: _width / _height,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final k = box.maxWidth / _width;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    onTap: () {
+                      _endEdit();
+                      setState(() => _selected = null);
+                    },
+                    child: PptxSlideView(deck: _editingMaster ? PptxDeck(width: _width, height: _height, slides: _slides) : _deck, slide: _shownSlide),
+                  ),
+                ),
+                for (var i = 0; i < _slide.shapes.length; i++) _handle(i, k),
+                if (_shape != null && _editing == null) _resizer(_selected!, k),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Die Folie ohne den Text, der gerade im Textfeld steht.
+  PptxSlide get _shownSlide {
+    final i = _editing;
+    if (i == null) return _slide;
+    return _slide.copyWith(shapes: List.of(_slide.shapes)..[i] = _slide.shapes[i].copyWith(paras: const []));
+  }
+
+  /// Unsichtbare Fläche über einem Objekt: antippen wählt, ziehen verschiebt.
+  Widget _handle(int i, double k) {
+    final s = _slide.shapes[i];
+    final active = i == _selected;
+    final empty = s.kind == PptxKind.text && !s.hasText;
+    final canText = s.kind == PptxKind.text || s.kind == PptxKind.shape;
+    if (i == _editing) {
+      return Positioned(
+        key: Key('pres-shape-$i'),
+        left: s.x * k,
+        top: s.y * k,
+        width: (s.w * k).clamp(40, double.infinity),
+        height: (s.h * k).clamp(24, double.infinity),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(border: Border.all(color: Colors.blue, width: 2)),
+          child: PresTextField(shape: s, controller: _rich!, focus: _textFocus, k: k),
+        ),
+      );
+    }
+    return Positioned(
+      key: Key('pres-shape-$i'),
+      left: s.x * k,
+      top: s.y * k,
+      width: (s.w * k).clamp(12, double.infinity),
+      height: (s.h * k).clamp(12, double.infinity),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (active && canText) {
+            _startEdit(i);
+          } else if (active && s.table != null && s.link.isEmpty) {
+            unawaited(_editTable(i));
+          } else {
+            _endEdit();
+            setState(() => _selected = i);
+          }
+        },
+        onPanStart: active ? (_) => _remember() : null,
+        onPanUpdate: active
+            ? (d) {
+                final now = _slide.shapes[i];
+                _setShape(i, now.copyWith(x: now.x + d.delta.dx / k, y: now.y + d.delta.dy / k));
+              }
+            : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: active
+                ? Border.all(color: Colors.blue, width: 2)
+                : empty
+                ? Border.all(color: const Color(0x66808080))
+                : null,
+          ),
+          child: empty ? const Center(child: Text('Tippen für Text', style: TextStyle(color: Color(0xFF808080), fontSize: 12))) : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _resizer(int i, double k) {
+    final s = _slide.shapes[i];
+    return Positioned(
+      left: (s.x + s.w) * k - 16,
+      top: (s.y + s.h) * k - 16,
+      width: 32,
+      height: 32,
+      child: GestureDetector(
+        key: const Key('pres-resize'),
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => _remember(),
+        onPanUpdate: (d) {
+          final now = _slide.shapes[i];
+          final maxW = (_width - now.x).clamp(20.0, _width), maxH = (_height - now.y).clamp(20.0, _height);
+          var w = (now.w + d.delta.dx / k).clamp(20.0, maxW);
+          var h = (now.h + d.delta.dy / k).clamp(20.0, maxH);
+          // Bilder behalten ihr Seitenverhältnis.
+          if (now.kind == PptxKind.image && now.w > 0) {
+            h = w * now.h / now.w;
+            if (h > maxH) {
+              w = maxH * now.w / now.h;
+              h = maxH;
+            }
+          }
+          final t = now.table;
+          _setShape(i, now.copyWith(w: w, h: h, table: t == null || now.w <= 0 || now.h <= 0 ? null : PresOps.scaleTable(t, w / now.w, h / now.h)));
+        },
+        child: const Icon(Icons.open_in_full, color: Colors.blue, size: 20),
+      ),
+    );
+  }
+
+  Widget _thumb(int i, double width) {
+    final active = i == _page;
+    return SizedBox(
+      width: width,
+      child: Stack(
+        children: [
+          GestureDetector(
+            key: Key('pres-thumb-$i'),
+            onTap: () => _goto(i),
+            child: Container(
+              margin: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(border: Border.all(color: active ? Colors.blue : const Color(0x55808080), width: active ? 3 : 1)),
+              child: IgnorePointer(child: PptxSlideView(deck: _deck, slide: _slides[i])),
+            ),
+          ),
+          Positioned(left: 8, bottom: 6, child: Text('${i + 1}', style: const TextStyle(color: Color(0xFF808080), fontSize: 12))),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: PopupMenuButton<String>(
+              key: Key('pres-slide-menu-$i'),
+              tooltip: 'Folie',
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              onSelected: (a) => _slideAction(i, a),
+              itemBuilder: (_) => _slideItems(i),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _strip(Axis axis) {
+    final add = IconButton(key: const Key('pres-add-slide'), tooltip: 'Neue Folie', icon: const Icon(Icons.add_box_outlined), onPressed: _addSlide);
+    return Flex(
+      direction: axis,
+      children: [
+        Expanded(
+          // Lang drücken und ziehen verschiebt, lang drücken und loslassen öffnet das Menü.
+          child: Listener(
+            onPointerDown: (e) {
+              _pressAt = e.position;
+              _pressMoved = 0;
+            },
+            onPointerMove: (e) {
+              final from = _pressAt;
+              if (from == null) return;
+              final d = (e.position - from).distance;
+              if (d > _pressMoved) _pressMoved = d;
+            },
+            child: ReorderableListView.builder(
+              scrollDirection: axis,
+              buildDefaultDragHandles: false,
+              itemCount: _slides.length,
+              onReorderItem: _moveSlide,
+              onReorderStart: (i) => _dragFrom = i,
+              onReorderEnd: (_) {
+                final i = _dragFrom, at = _pressAt;
+                _dragFrom = null;
+                if (i != null && at != null && _pressMoved < 18) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) unawaited(_slideMenuAt(i, at));
+                  });
+                }
+              },
+              itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                key: ValueKey((identityHashCode(_slides[i]), i)),
+                index: i,
+                child: _thumb(i, 150),
+              ),
+            ),
+          ),
+        ),
+        add,
       ],
     );
   }
