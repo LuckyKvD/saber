@@ -2786,7 +2786,8 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 ## Ablage: „Verwenden in …“ (2.13.0)
 
 - In der Ablage öffnet der Eintrag „Verwenden in …“ (Datei-Menü oder Auswahl mehrerer Dateien) die Ziele E-Mail, Dokument, Tabelle, Aufgabe und Termin.
-- E-Mail, Aufgabe und Termin nehmen jede Datei als Anhang.
+- E-Mail, Aufgabe und Termin nehmen jede Datei als Anhang. Feder-Dokumente, -Tabellen und -Präsentationen gehen per E-Mail als Word-, Excel- bzw. .pptx-Datei hinaus.
+- Auch beim Schreiben einer Mail gibt es unter den Anhängen „Datei aus der Ablage“ mit Suche über alle Dateien.
 - Dokument: Bilder, PDF (bis 30 Seiten als Bilder), Text, Word (.docx), OpenOffice (.odt) und Feder-Dokumente; neu oder an ein vorhandenes angehängt.
 - Tabelle: Excel/OpenOffice/Feder-Tabellen als zusätzliche Blätter, CSV in Spalten, Text zeilenweise, Bilder und PDF-Seiten als Bilder. Formeln aus Textdateien bleiben Text.
 - Für E-Mail und Anhänge entsteht kurz eine Klartextkopie im privaten Zwischenspeicher, die danach gelöscht wird.

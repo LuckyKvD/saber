@@ -3,10 +3,14 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
+import 'package:saber/data/ablage/ablage_service.dart';
+import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/pages/ablage_use_ui.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -36,6 +40,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(leading: const Icon(Icons.folder_open), title: const Text('Datei vom Gerät'), onTap: () => Navigator.pop(ctx, 'file')),
+          ListTile(key: const Key('mail-attach-ablage'), leading: const Icon(Icons.inventory_2_outlined), title: const Text('Datei aus der Ablage'), onTap: () => Navigator.pop(ctx, 'ablage')),
           ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Bild (Galerie, Google Fotos, Ente …) bearbeiten'), onTap: () => Navigator.pop(ctx, 'image')),
           ListTile(leading: const Icon(Icons.draw_outlined), title: const Text('Feder-Notiz (als PDF)'), onTap: () => Navigator.pop(ctx, 'note')),
           ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Feder-Dokument (Word oder PDF)'), onTap: () => Navigator.pop(ctx, 'doc')),
@@ -57,6 +62,23 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
           list.add(ComposeAttachment(f.name, bytes));
         }
         return (attachments: list, insertText: null);
+      case 'ablage':
+        final store = await AblageService.open();
+        final scan = await store.scan(cloudOnlyOk: true);
+        final docs = [
+          for (final d in scan.docs)
+            if (d.deleted == 0 && !d.conflictCopy) d,
+        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        if (!context.mounted) return null;
+        final d = await _pickFromList<AblageDoc>(context, 'Datei aus der Ablage', docs, (d) => d.name, (d) => d.folder);
+        if (d == null) return null;
+        if (!scan.isLocal(d)) await AblageService.fetchContent(d);
+        final bytes = await store.readAll(d);
+        if (bytes.length != d.size || sha256.convert(bytes).toString() != d.sha256) {
+          throw const AblageException('Der entschlüsselte Inhalt passt nicht zur Prüfsumme.');
+        }
+        final out = readableForMail((name: d.name, bytes: bytes));
+        return (attachments: [ComposeAttachment(out.name, out.bytes)], insertText: null);
       case 'image':
         final r = await pickAndEditMailImage(context, defaultWidth: 1200);
         if (r == null) return null;

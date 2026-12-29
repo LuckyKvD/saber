@@ -10,11 +10,14 @@ import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_use.dart';
+import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/odf/odt_io.dart';
+import 'package:saber/data/pptx/pptx_export.dart';
+import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
@@ -29,6 +32,18 @@ typedef UseFile = ({String name, Uint8List bytes});
 const _maxPdfPages = 30;
 
 String _ext(String name) => name.contains('.') ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : '';
+
+/// Feder-eigene Formate kann der Empfänger nicht öffnen: Dokument, Tabelle und Präsentation
+/// gehen als Word-, Excel- bzw. .pptx-Datei hinaus, alles andere unverändert.
+UseFile readableForMail(UseFile f) {
+  final base = f.name.contains('.') ? f.name.substring(0, f.name.lastIndexOf('.')) : f.name;
+  return switch (FederKind.ofName(f.name)) {
+    FederKind.doc => (name: '$base.docx', bytes: DocxExport.bytes(FederDoc.fromBytes(f.bytes))),
+    FederKind.sheet => (name: '$base.xlsx', bytes: XlsxExport.build(Workbook.fromJsonString(utf8.decode(f.bytes)))),
+    FederKind.pres => (name: '$base.pptx', bytes: PptxExport.build(PresCodec.decodeBytes(f.bytes))),
+    null => f,
+  };
+}
 
 /// „Verwenden in …“: fragt das Ziel. Gibt `'mail'`, `'doc'`, `'sheet'`, `'task'`, `'event'` oder null zurück.
 Future<String?> askAblageUse(BuildContext context, List<String> names) {
@@ -60,7 +75,7 @@ Future<void> useAblageFiles(BuildContext context, String target, List<UseFile> f
   try {
     switch (target) {
       case 'mail':
-        await _viaTemp(context, files, (paths) => mailFiles(context, paths));
+        await _viaTemp(context, [for (final f in files) readableForMail(f)], (paths) => mailFiles(context, paths));
       case 'task' || 'event':
         await _viaTemp(context, files, (paths) => attachShared(context, paths, task: target == 'task'));
       case 'doc':
