@@ -1952,12 +1952,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     return showMenu<String>(context: context, position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size), items: items);
   }
 
-  Future<bool> _canPaste() async {
-    try {
-      return await Clipboard.hasStrings();
-    } catch (_) {
-      return true; // unbekannt: lieber anbieten
-    }
+  var _canPaste = true;
+
+  /// Fragt nebenbei, ob etwas zum Einfügen da ist; das Menü wartet nicht darauf.
+  void _checkClipboard() {
+    unawaited(Clipboard.hasStrings().then((v) => _canPaste = v).catchError((Object _) => _canPaste = true));
   }
 
   List<PopupMenuEntry<String>> _clipItems(bool canPaste) => [
@@ -2098,10 +2097,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   /// Menü zu den markierten Zellen (nach langem Druck), wie das Kontextmenü am Rechner.
   Future<void> _cellMenu(Offset global) async {
-    final canPaste = await _canPaste();
-    if (!mounted) return;
     final v = await _popup(global, [
-      ..._clipItems(canPaste),
+      ..._clipItems(_canPaste),
       const PopupMenuDivider(),
       _mi('ins', Icons.add_box_outlined, 'Zellen einfügen …', key: const Key('cell-insert')),
       _mi('del', Icons.indeterminate_check_box_outlined, 'Zellen löschen …', key: const Key('cell-delete')),
@@ -3137,13 +3134,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     HapticFeedback.selectionClick();
     final r = _rng;
     final n = col ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
-    final canPaste = await _canPaste();
-    if (!mounted) return;
     final label = col ? 'Spalten' : 'Zeilen';
     final sh = _wb!.sheets[_si];
     final brk = col ? sh.colBreaks.contains(r.c1) : sh.rowBreaks.contains(r.r1);
     final v = await _popup(global, [
-      ..._clipItems(canPaste),
+      ..._clipItems(_canPaste),
       const PopupMenuDivider(),
       _mi('ins', Icons.add_box_outlined, '$label einfügen ($n)'),
       _mi('del', Icons.indeterminate_check_box_outlined, '$label löschen'),
@@ -4399,6 +4394,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             onTapUp: (d) => _onTap(d.localPosition),
             onLongPressStart: (d) {
               final p = d.localPosition;
+              _checkClipboard();
               final g = _geom;
               if ((p.dx < g.headW) != (p.dy < g.headH)) {
                 final col = p.dy < g.headH;
