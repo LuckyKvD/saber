@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
@@ -312,6 +313,42 @@ Future<void> openAblageFile(BuildContext context, AblageDoc d) => editAblageDoc(
   d,
   openEditor: (path) => openFederEditor(context, d.name, path),
 );
+
+/// „Speichern unter“: fragt Name und Ordner und legt [bytes] als neue Datei in die Ablage.
+/// Das offene Dokument bleibt, wie es ist; die Kopie lässt sich über die Meldung öffnen.
+Future<void> saveCopyAs(BuildContext context, {required String title, required FederKind kind, required Uint8List bytes}) async {
+  var name = '$title (Kopie)';
+  final chosen = await showDialog<String>(
+    useRootNavigator: false,
+    context: context,
+    builder: (x) => AlertDialog(
+      title: const Text('Speichern unter'),
+      content: TextFormField(
+        key: const Key('save-as-name'),
+        initialValue: name,
+        autofocus: true,
+        contextMenuBuilder: federContextMenu,
+        decoration: const InputDecoration(labelText: 'Name der Kopie'),
+        onChanged: (v) => name = v,
+        onFieldSubmitted: (v) => Navigator.pop(x, v),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('save-as-ok'), onPressed: () => Navigator.pop(x, name), child: const Text('Ordner wählen …')),
+      ],
+    ),
+  );
+  final clean = chosen?.trim().replaceAll(RegExp(r'[\\/]'), '_') ?? '';
+  if (clean.isEmpty || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  try {
+    final saved = await saveIntoAblage(context, '$clean${kind.extension}', bytes, start: kind == FederKind.sheet ? 'Tabellen' : 'Dokumente');
+    if (saved != null) announceAblageFile(messenger, navigator, saved);
+  } on Object catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Die Kopie wurde nicht gespeichert: $e')));
+  }
+}
 
 /// Meldung „liegt in der Ablage“ mit Knopf zum Öffnen. Vor langen Vorgängen aufrufen lassen
 /// sich [messenger] und [navigator], damit der Knopf auch nach einem Seitenwechsel arbeitet.

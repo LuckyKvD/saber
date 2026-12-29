@@ -1,3 +1,5 @@
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -5,6 +7,7 @@ import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/text_find.dart';
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -2118,6 +2121,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'link', child: Text('Hyperlink …')),
                 if (_wb?.linkAt(_si, _ac, _ar) != null) const PopupMenuItem(value: 'link-open', child: Text('Hyperlink öffnen')),
+                const PopupMenuItem(value: 'saveas', child: Text('Speichern unter (Kopie) …')),
                 const PopupMenuItem(value: 'image', child: Text('Bild einfügen …')),
                 const PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
                 const PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
@@ -2415,6 +2419,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _sortDialog();
       case 'filter':
         _toggleFilter();
+      case 'saveas':
+        _commit();
+        unawaited(saveCopyAs(context, title: _title, kind: FederKind.sheet, bytes: Uint8List.fromList(utf8.encode(_wb!.toJsonString()))));
       case 'image':
         unawaited(_insertImage());
       case 'valid':

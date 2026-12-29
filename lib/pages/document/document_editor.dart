@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/data/paper.dart';
@@ -448,6 +450,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _syncDoc();
     try {
       if (what == 'template') return _saveAsTemplate();
+      if (what == 'saveas') return await saveCopyAs(context, title: _title, kind: FederKind.doc, bytes: _doc.toBytes());
       var withInk = true;
       if (what == 'pdf' && _doc.hasInk) {
         final choice = await showDialog<bool>(useRootNavigator: false, 
@@ -1129,6 +1132,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               const PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
               const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
               const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
+              const PopupMenuItem(value: 'saveas', child: Text('Speichern unter (Kopie) …')),
               const PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
             ],
           ),

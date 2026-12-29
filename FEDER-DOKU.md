@@ -2790,3 +2790,7 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Dokument: Bilder, PDF (bis 30 Seiten als Bilder), Text, Word (.docx), OpenOffice (.odt) und Feder-Dokumente; neu oder an ein vorhandenes angehängt.
 - Tabelle: Excel/OpenOffice/Feder-Tabellen als zusätzliche Blätter, CSV in Spalten, Text zeilenweise, Bilder und PDF-Seiten als Bilder. Formeln aus Textdateien bleiben Text.
 - Für E-Mail und Anhänge entsteht kurz eine Klartextkopie im privaten Zwischenspeicher, die danach gelöscht wird.
+
+## Speichern unter (2.13.0)
+
+- Dokument und Tabelle haben im Menü „Speichern unter (Kopie) …“: Name und Ordner wählen, die Kopie liegt in der Ablage. Das offene Original bleibt unverändert geöffnet.
