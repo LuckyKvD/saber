@@ -105,11 +105,21 @@ void paintChart(
   // Wertebereich
   var lo = 0.0;
   var hi = 0.0;
-  for (final se in d.series) {
-    for (final v in se) {
-      if (v == null) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+  final waterfall = ch.type == 'waterfall';
+  if (waterfall) {
+    var sum = 0.0;
+    for (final v in d.series.first) {
+      sum += v ?? 0;
+      if (sum < lo) lo = sum;
+      if (sum > hi) hi = sum;
+    }
+  } else {
+    for (final se in d.series) {
+      for (final v in se) {
+        if (v == null) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
     }
   }
   if (hi == lo) hi = lo + 1;
@@ -124,6 +134,10 @@ void paintChart(
   var axisW = 0.0;
   for (final t in ticks) {
     axisW = math.max(axisW, _text(formatGeneral(t), fsAxis, fg).width);
+  }
+  if (ch.type == 'radar') {
+    _radar(canvas, plot, d, ticks, fg, gridColor, s);
+    return;
   }
   final horizontal = ch.type == 'bar';
   final catH = horizontal ? 0.0 : 16 * s;
@@ -151,20 +165,27 @@ void paintChart(
     }
   }
 
-  final n = d.cats.length;
+  if (ch.type == 'scatter') {
+    _scatter(canvas, area, d, pos, fg, grid, s);
+    return;
+  }
+
+  // Der Wasserfall bekommt hinten einen Balken für die Summe.
+  final cats = waterfall ? [...d.cats, 'Summe'] : d.cats;
+  final n = cats.length;
   final slot = (horizontal ? area.height : area.width) / n;
   // Rubrikenbeschriftung, bei Enge jede n-te
   var maxLab = 1.0;
-  for (final c in d.cats.take(60)) {
+  for (final c in cats.take(60)) {
     maxLab = math.max(maxLab, _text(c, fsAxis, fg).width);
   }
   final every = horizontal ? math.max(1, (fsAxis * 1.4 / slot).ceil()) : math.max(1, ((maxLab + 4 * s) / slot).ceil());
   for (var i = 0; i < n; i += every) {
     if (horizontal) {
-      final t = _text(d.cats[i], fsAxis, fg, maxWidth: 66 * s, align: TextAlign.right);
+      final t = _text(cats[i], fsAxis, fg, maxWidth: 66 * s, align: TextAlign.right);
       t.paint(canvas, Offset(area.left - t.width - 4 * s, area.top + slot * (n - 1 - i + 0.5) - t.height / 2));
     } else {
-      final t = _text(d.cats[i], fsAxis, fg, maxWidth: slot * every - 2 * s, align: TextAlign.center);
+      final t = _text(cats[i], fsAxis, fg, maxWidth: slot * every - 2 * s, align: TextAlign.center);
       t.paint(canvas, Offset(area.left + slot * (i + 0.5) - t.width / 2, area.bottom + 3 * s));
     }
   }
@@ -176,6 +197,22 @@ void paintChart(
     canvas.drawLine(Offset(zero, area.top), Offset(zero, area.bottom), axis);
   } else {
     canvas.drawLine(Offset(area.left, zero), Offset(area.right, zero), axis);
+  }
+
+  if (waterfall) {
+    var sum = 0.0;
+    for (var i = 0; i < n; i++) {
+      final total = i == n - 1;
+      final v = total ? sum : d.series.first[i] ?? 0;
+      final from = total ? 0.0 : sum, to = from + v;
+      if (!total) sum = to;
+      final x = area.left + slot * i + slot * 0.15;
+      canvas.drawRect(
+        Rect.fromLTRB(x, math.min(pos(from), pos(to)), x + slot * 0.7, math.max(pos(from), pos(to))),
+        Paint()..color = total ? chartColor(0) : (v >= 0 ? const Color(0xFF70AD47) : const Color(0xFFC00000)),
+      );
+    }
+    return;
   }
 
   final ns = d.series.length;
@@ -228,6 +265,80 @@ void paintChart(
         canvas.drawRect(Rect.fromLTRB(x, math.min(p, zero), x + bw, math.max(p, zero)), paint);
       }
     }
+  }
+}
+
+/// Punkte mit eigener Zahlenachse unten; ohne Zahlen in der ersten Spalte zählt die Nummer der Zeile.
+void _scatter(Canvas canvas, Rect area, ChartData d, double Function(double) pos, Color fg, Paint grid, double s) {
+  final n = d.cats.length;
+  final numbers = d.xs.length == n && d.xs.any((v) => v != null);
+  double? xAt(int i) => numbers ? d.xs[i] : i + 1.0;
+  final all = [for (var i = 0; i < n; i++) ?xAt(i)];
+  var lo = all.reduce(math.min), hi = all.reduce(math.max);
+  if (hi == lo) hi = lo + 1;
+  final step = _niceStep(hi - lo, 6);
+  lo = (lo / step).floor() * step;
+  hi = (hi / step).ceil() * step;
+  double px(double v) => area.left + (v - lo) / (hi - lo) * area.width;
+  for (var v = lo; v <= hi + step / 2; v += step) {
+    canvas.drawLine(Offset(px(v), area.top), Offset(px(v), area.bottom), grid);
+    final t = _text(formatGeneral(double.parse(v.toStringAsFixed(10))), 10 * s, fg);
+    t.paint(canvas, Offset(px(v) - t.width / 2, area.bottom + 3 * s));
+  }
+  for (var k = 0; k < d.series.length; k++) {
+    final paint = Paint()..color = chartColor(k);
+    for (var i = 0; i < n; i++) {
+      final x = xAt(i), y = d.series[k][i];
+      if (x != null && y != null) canvas.drawCircle(Offset(px(x), pos(y)), 4 * s, paint);
+    }
+  }
+}
+
+/// Netzdiagramm: je Rubrik eine Speiche, je Reihe ein Vieleck.
+void _radar(Canvas canvas, Rect plot, ChartData d, List<double> ticks, Color fg, Color gridColor, double s) {
+  final n = d.cats.length;
+  if (n < 3) {
+    final t = _text('Ein Netz braucht mindestens drei Rubriken', 12 * s, fg.withValues(alpha: 0.6), maxWidth: plot.width);
+    t.paint(canvas, plot.center - Offset(t.width / 2, t.height / 2));
+    return;
+  }
+  final c = plot.center;
+  final r = math.max(10.0, math.min(plot.width / 2 - 50 * s, plot.height / 2 - 14 * s));
+  final lo = ticks.first, hi = ticks.last;
+  Offset at(int i, double share) {
+    final a = -math.pi / 2 + 2 * math.pi * i / n;
+    return c + Offset(math.cos(a), math.sin(a)) * (r * share);
+  }
+
+  final grid = Paint()
+    ..color = gridColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(1, s);
+  for (final tick in ticks.skip(1)) {
+    canvas.drawPath(Path()..addPolygon([for (var i = 0; i < n; i++) at(i, (tick - lo) / (hi - lo))], true), grid);
+    final label = _text(formatGeneral(tick), 9 * s, fg.withValues(alpha: 0.7));
+    label.paint(canvas, at(0, (tick - lo) / (hi - lo)) + Offset(3 * s, -label.height / 2));
+  }
+  final every = math.max(1, (n / 24).ceil());
+  for (var i = 0; i < n; i++) {
+    canvas.drawLine(c, at(i, 1), grid);
+    if (i % every != 0) continue;
+    final t = _text(d.cats[i], 10 * s, fg, maxWidth: 60 * s);
+    final o = at(i, 1 + 9 * s / r);
+    final dx = (o.dx - c.dx).abs() < 2 ? -t.width / 2 : (o.dx > c.dx ? 0.0 : -t.width);
+    t.paint(canvas, o + Offset(dx, -t.height / 2));
+  }
+  for (var k = 0; k < d.series.length; k++) {
+    final points = [for (var i = 0; i < n; i++) at(i, ((d.series[k][i] ?? lo) - lo) / (hi - lo))];
+    final path = Path()..addPolygon(points, true);
+    canvas.drawPath(path, Paint()..color = chartColor(k).withValues(alpha: 0.18));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = chartColor(k)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * s,
+    );
   }
 }
 

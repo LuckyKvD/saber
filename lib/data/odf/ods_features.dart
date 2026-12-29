@@ -534,7 +534,7 @@ String linkToOdf(String target) {
 
 // ------------------------------------------------------------------ Diagramme
 
-const _chartClass = {'column': 'chart:bar', 'bar': 'chart:bar', 'line': 'chart:line', 'pie': 'chart:circle'};
+const _chartClass = {'column': 'chart:bar', 'bar': 'chart:bar', 'line': 'chart:line', 'pie': 'chart:circle', 'scatter': 'chart:scatter', 'radar': 'chart:radar', 'waterfall': 'chart:bar'};
 
 /// `content.xml` des eingebetteten Diagrammobjekts.
 String chartContentXml(Workbook wb, int si, SheetChart c) {
@@ -587,7 +587,7 @@ String chartContentXml(Workbook wb, int si, SheetChart c) {
       '<office:automatic-styles>'
       '<style:style style:name="plot" style:family="chart"><style:chart-properties chart:vertical="${c.type == 'bar'}" chart:include-hidden-cells="false"/></style:style>'
       '</office:automatic-styles><office:body><office:chart>'
-      '<chart:chart svg:width="${cm(c.w)}" svg:height="${cm(c.h)}" xlink:href=".." xlink:type="simple" chart:class="${_chartClass[c.type]}">'
+      '<chart:chart svg:width="${cm(c.w)}" svg:height="${cm(c.h)}" xlink:href=".." xlink:type="simple" chart:class="${_chartClass[c.type]}"${c.type == 'waterfall' ? ' xmlns:feder="urn:feder" feder:kind="waterfall"' : ''}>'
       '${c.title.isEmpty ? '' : '<chart:title><text:p>${odfText(c.title)}</text:p></chart:title>'}'
       '${c.legend ? '<chart:legend chart:legend-position="end"/>' : ''}'
       '<chart:plot-area chart:style-name="plot" chart:data-source-has-labels="${hasNames && hasCats ? 'both' : (hasNames ? (c.byRows ? 'column' : 'row') : (hasCats ? (c.byRows ? 'row' : 'column') : 'none'))}" '
@@ -614,7 +614,9 @@ SheetChart? chartFromXml(XmlNode root, String sheetName) {
     }
   }
   final type = switch (odfAttr(chart, 'class')?.split(':').last) {
-    'bar' => vertical ? 'bar' : 'column',
+    'bar' => chart.attributes.any((a) => a.name.local == 'kind' && a.value == 'waterfall') ? 'waterfall' : (vertical ? 'bar' : 'column'),
+    'scatter' => 'scatter',
+    'radar' => 'radar',
     'line' => 'line',
     'circle' => 'pie',
     _ => null,

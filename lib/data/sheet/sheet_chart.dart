@@ -48,7 +48,8 @@ class SheetChart {
   List<int> colors;
   String xTitle, yTitle;
 
-  /// column (Säulen), bar (Balken), line (Linie), pie (Kreis)
+  /// column (Säulen), bar (Balken), line (Linie), pie (Kreis), scatter (Punkte),
+  /// radar (Netz), waterfall (Wasserfall: erste Reihe als Veränderungen)
   String type;
   int c1, r1, c2, r2;
   String title;
@@ -66,6 +67,9 @@ class SheetChart {
     'bar': 'Balken',
     'line': 'Linie',
     'pie': 'Kreis',
+    'scatter': 'Streudiagramm (Punkte)',
+    'radar': 'Netz',
+    'waterfall': 'Wasserfall',
   };
 
   SheetChart copy() => SheetChart(
@@ -143,7 +147,10 @@ class SheetChart {
 
 /// Zahlen eines Diagramms, aus dem Blatt gelesen.
 class ChartData {
-  ChartData(this.cats, this.names, this.series);
+  ChartData(this.cats, this.names, this.series, [this.xs = const []]);
+
+  /// Zahlen der Rubriken (für Streudiagramme); null, wo keine Zahl steht.
+  final List<double?> xs;
   final List<String> cats;
   final List<String> names;
 
@@ -192,5 +199,11 @@ ChartData buildChartData(Workbook wb, int si, SheetChart ch) {
       series.add([for (var c = left; c <= c2; c++) num(c, r)]);
     }
   }
-  return ChartData(cats, names, series);
+  final xs = <double?>[
+    if (ch.labels && !ch.byRows)
+      for (var r = top; r <= r2; r++) num(ch.lc ?? ch.c1, r)
+    else if (ch.header && ch.byRows)
+      for (var c = left; c <= c2; c++) num(c, ch.lc ?? ch.r1),
+  ];
+  return ChartData(cats, names, series, xs);
 }

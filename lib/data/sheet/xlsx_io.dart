@@ -1245,6 +1245,10 @@ class _XlsxReader {
           type = 'line';
         case 'pieChart' || 'pie3DChart' || 'doughnutChart':
           type = 'pie';
+        case 'scatterChart':
+          type = 'scatter';
+        case 'radarChart':
+          type = 'radar';
         default:
           continue;
       }
@@ -1258,14 +1262,14 @@ class _XlsxReader {
     final txs = <({String sheet, int c1, int r1, int c2, int r2})?>[];
     ({String sheet, int c1, int r1, int c2, int r2})? cat;
     for (final ser in sers) {
-      final v = _chartRef(_c(_c(_c(ser, 'val'), 'numRef'), 'f')?.innerText);
+      final v = _chartRef(_c(_c(_c(ser, 'val') ?? _c(ser, 'yVal'), 'numRef'), 'f')?.innerText);
       if (v == null) return null;
       if (vals.isNotEmpty && v.sheet != vals.first.sheet) return null;
       vals.add(v);
       final tx = _c(_c(_c(ser, 'tx'), 'strRef'), 'f');
       final t = tx == null ? null : _chartRef(tx.innerText);
       txs.add(t?.sheet == v.sheet ? t : null);
-      final cc = _c(ser, 'cat');
+      final cc = _c(ser, 'cat') ?? _c(ser, 'xVal');
       final cf = _c(_c(cc, 'strRef'), 'f') ?? _c(_c(cc, 'numRef'), 'f');
       final cr = cf == null ? null : _chartRef(cf.innerText);
       if (cf != null && cr?.sheet != v.sheet) return null;
@@ -1333,6 +1337,8 @@ class _XlsxReader {
       if (tt != null) title = _all(tt, 't').map((e) => e.innerText).join().trim();
     }
     final lg = _c(chart, 'legend');
+    // Excel kennt den Wasserfall hier als Säulen; die Art steht als eigener Vermerk dabei.
+    if (type == 'column' && _all(root, 'kind').any((e) => e.getAttribute('v') == 'waterfall')) type = 'waterfall';
     return SheetChart(
       type: type,
       c1: c1,
@@ -2280,6 +2286,8 @@ class _XlsxWriter {
       'pie' when ch.hole =>
         '<c:doughnutChart><c:varyColors val="1"/>$series<c:firstSliceAng val="0"/><c:holeSize val="52"/></c:doughnutChart>',
       'pie' => '<c:pieChart><c:varyColors val="1"/>$series<c:firstSliceAng val="0"/></c:pieChart>',
+      'scatter' => '<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series.toString().replaceAll('<c:cat>', '<c:xVal>').replaceAll('</c:cat>', '</c:xVal>').replaceAll('<c:val>', '<c:yVal>').replaceAll('</c:val>', '</c:yVal>').replaceAll('<c:order val', '<c:order val')}$axes</c:scatterChart>',
+      'radar' => '<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>$series$axes</c:radarChart>',
       'line' => '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>$series<c:marker val="1"/>$axes</c:lineChart>',
       _ => '<c:barChart><c:barDir val="${ch.type == 'bar' ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>$series$axes</c:barChart>',
     };
@@ -2293,8 +2301,10 @@ class _XlsxWriter {
         : '<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${_esc(ch.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>';
     return '$_xmlHead<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsRel">'
         '<c:chart>$title<c:plotArea><c:layout/>$plot'
-        '${ch.type == 'pie' ? '' : '${axis('catAx', 1, 2, ch.type == 'bar' ? 'l' : 'b', axisTitle(ch.xTitle))}${axis('valAx', 2, 1, ch.type == 'bar' ? 'b' : 'l', '<c:majorGridlines/>${axisTitle(ch.yTitle)}')}'}'
-        '</c:plotArea>${ch.legend ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/></c:chart></c:chartSpace>';
+        '${ch.type == 'pie' ? '' : '${axis(ch.type == 'scatter' ? 'valAx' : 'catAx', 1, 2, ch.type == 'bar' ? 'l' : 'b', axisTitle(ch.xTitle))}${axis('valAx', 2, 1, ch.type == 'bar' ? 'b' : 'l', '<c:majorGridlines/>${axisTitle(ch.yTitle)}')}'}'
+        '</c:plotArea>${ch.legend ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/></c:chart>'
+        '${ch.type == 'waterfall' ? '<c:extLst><c:ext uri="{7F6B2C1A-4D7E-4C55-9C1B-FEDE00000001}"><f:kind xmlns:f="urn:feder" v="waterfall"/></c:ext></c:extLst>' : ''}'
+        '</c:chartSpace>';
   }
 
   String? sheetRels(int i) {

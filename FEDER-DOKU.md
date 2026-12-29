@@ -448,7 +448,7 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Rahmen: Menü in der Format-Leiste (alle Linien, Außenrahmen, dicker Außenrahmen, einzelne Seiten, Farbe, kein Rahmen); dünn/mittel/dick pro Seite.
 - Verbundene Zellen: Auswahl markieren → „Zellen verbinden“; nur der Inhalt oben links bleibt (Hinweis, Rückgängig stellt ihn wieder her). Antippen wählt die ganze Verbindung.
 - Bedingte Formatierung (Regeln-Symbol in der Format-Leiste): Zellwert (größer, kleiner, gleich, zwischen …), Text (enthält, beginnt, endet), Formel (relativ zur ersten Zelle, z. B. `=$B1="offen"` färbt Zeilen), Farbskalen (2/3 Farben), höchste/niedrigste Werte, über/unter Durchschnitt, doppelte/eindeutige Werte, leer/nicht leer. Format: Hintergrund, Schriftfarbe, fett, kursiv, durchgestrichen. Regeln gelten in der Reihenfolge der Liste, die erste gewinnt je Eigenschaft.
-- Diagramme: Daten markieren → Diagramm-Symbol. Säulen, Balken, Linie, Kreis; Titel, Legende, Reihen in Spalten oder Zeilen. Antippen wählt ein Diagramm, lang drücken und ziehen verschiebt es, Ecke unten rechts ändert die Größe; Leiste „Ändern/Löschen“. Die Werte folgen den Zellen live.
+- Diagramme: Daten markieren → Diagramm-Symbol. Säulen, Balken, Linie, Kreis, Streudiagramm (erste Spalte = x-Werte), Netz (ab drei Rubriken), Wasserfall (erste Reihe als Veränderungen, Summe kommt hinzu; Excel zeigt ihn als Säulen); Titel, Legende, Reihen in Spalten oder Zeilen. Antippen wählt ein Diagramm, lang drücken und ziehen verschiebt es, Ecke unten rechts ändert die Größe; Leiste „Ändern/Löschen“. Die Werte folgen den Zellen live.
 
 **Bedienen**
 - Zelle antippen = markieren, nochmal antippen = bearbeiten (Formelleiste oben). Beim Schreiben einer Formel setzt Antippen einer Zelle den Bezug ein; Fingerzug oder lang drücken und ziehen markiert einen Bereich. Mit Hardware-Tastatur in einer Formel: Pfeiltasten bewegen den Zeiger (Umschalt = Bereich, Strg = frei bewegen, Enter = als neues Argument einfügen).
@@ -2817,6 +2817,10 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Läuft beim Öffnen von Feder einmal im Monat (voreingestellt an, abschaltbar unter Gesundheit → Einstellungen), nur bei entsperrter Ablage; beim ersten Mal wird zuvor bis zu zwei Jahre aus Health Connect nachgelesen. Frühere Fassungen bleiben.
 - Weitergeben: Gesundheit → Berichte → „Gesundheitsakte weitergeben“. Die geteilte Datei ist unverschlüsselt.
 - Original-PDFs der Befunde stehen nicht in der Akte; sie bleiben bei den Befunden.
+
+## Präsentationen auf Tablets
+
+Menüband und Dateireiter gehen über die ganze Breite, die Folienübersicht beginnt darunter. Einfügen und Folie haben große, beschriftete Knöpfe; Schrift und Absatz sind getrennte Gruppen.
 
 ## Schritte-Übersicht (Gesundheit → Schritte)
 

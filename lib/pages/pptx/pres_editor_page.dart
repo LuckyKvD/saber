@@ -729,13 +729,31 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   // Aufbau
 
-  Widget _button(String key, String tip, IconData icon, VoidCallback? onPressed, {bool active = false}) =>
-      IconButton(key: Key(key), tooltip: tip, icon: Icon(icon), isSelected: active, onPressed: onPressed);
+  /// Mit [label] ein großer Knopf mit Beschriftung, sonst nur das Symbol.
+  Widget _button(String key, String tip, IconData icon, VoidCallback? onPressed, {bool active = false, String? label}) => label != null
+      ? ribbonBig(icon, label, onPressed, key: Key(key))
+      : IconButton(key: Key(key), tooltip: tip, icon: Icon(icon), isSelected: active, onPressed: onPressed);
 
-  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false, String noneLabel = 'Keine Füllung', VoidCallback? onOpened}) => PopupMenuButton<String>(
+  /// Gesicht eines großen Knopfs mit Auswahlliste.
+  Widget _face(IconData icon, String label, {Color? color}) => Container(
+    constraints: const BoxConstraints(minWidth: 56),
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 22, color: color),
+        Text(label, maxLines: 1, style: const TextStyle(fontSize: 11)),
+        const Icon(Icons.arrow_drop_down, size: 14),
+      ],
+    ),
+  );
+
+  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false, String noneLabel = 'Keine Füllung', VoidCallback? onOpened, String? label}) => PopupMenuButton<String>(
     key: Key(key),
     tooltip: tip,
-    icon: Icon(icon),
+    icon: label == null ? Icon(icon) : null,
+    child: label == null ? null : _face(icon, label),
     onOpened: onOpened,
     onSelected: (n) => pick(_colors[n]),
     itemBuilder: (_) => [
@@ -748,15 +766,16 @@ class _PresEditorPageState extends State<PresEditorPage> {
     ],
   );
 
-  List<Widget> get _insertTools => [
-          _button('pres-add-text', 'Textfeld einfügen', Icons.text_fields, () => _addShape(PresCodec.textBox(_width * 0.2, _height * 0.4, _width * 0.6, _height * 0.2))),
-          _button('pres-add-image', 'Bild aus der Galerie', Icons.image_outlined, () => _addImage(PhotoSource.gallery)),
-          _button('pres-add-photo', 'Foto aufnehmen', Icons.photo_camera_outlined, () => _addImage(PhotoSource.camera)),
-          _button('pres-add-table', 'Tabelle einfügen', Icons.table_chart_outlined, _insertTable),
+  List<Widget> _insertTools({bool big = false}) => [
+          _button('pres-add-text', 'Textfeld einfügen', Icons.text_fields, () => _addShape(PresCodec.textBox(_width * 0.2, _height * 0.4, _width * 0.6, _height * 0.2)), label: big ? 'Textfeld' : null),
+          _button('pres-add-image', 'Bild aus der Galerie', Icons.image_outlined, () => _addImage(PhotoSource.gallery), label: big ? 'Bild' : null),
+          _button('pres-add-photo', 'Foto aufnehmen', Icons.photo_camera_outlined, () => _addImage(PhotoSource.camera), label: big ? 'Foto' : null),
+          _button('pres-add-table', 'Tabelle einfügen', Icons.table_chart_outlined, _insertTable, label: big ? 'Tabelle' : null),
           if (!_editingMaster) PopupMenuButton<bool>(
             key: const Key('pres-add-link'),
             tooltip: 'Dokument oder Tabelle verknüpfen',
-            icon: const Icon(Icons.add_link),
+            icon: big ? null : const Icon(Icons.add_link),
+            child: big ? _face(Icons.add_link, 'Verknüpfen') : null,
             onSelected: _insertLink,
             itemBuilder: (_) => const [
               PopupMenuItem(value: false, child: Text('Feder-Dokument einfügen')),
@@ -765,12 +784,13 @@ class _PresEditorPageState extends State<PresEditorPage> {
           ),
   ];
 
-  List<Widget> get _slideTools => [
-          if (!_editingMaster) _button('pres-master', 'Masterfolie', Icons.dashboard_customize_outlined, _openMaster, active: _masterSlide != null),
+  List<Widget> _slideTools({bool big = false}) => [
+          if (!_editingMaster) _button('pres-master', 'Masterfolie', Icons.dashboard_customize_outlined, _openMaster, active: _masterSlide != null, label: big ? 'Master' : null),
           if (!_editingMaster) PopupMenuButton<String>(
             key: const Key('pres-transition'),
             tooltip: 'Übergang',
-            icon: Icon(_slide.transition.isEmpty ? Icons.animation_outlined : Icons.animation, color: _slide.transition.isEmpty ? null : Colors.blue),
+            icon: big ? null : Icon(_slide.transition.isEmpty ? Icons.animation_outlined : Icons.animation, color: _slide.transition.isEmpty ? null : Colors.blue),
+            child: big ? _face(_slide.transition.isEmpty ? Icons.animation_outlined : Icons.animation, 'Übergang', color: _slide.transition.isEmpty ? null : Colors.blue) : null,
             onSelected: _transition,
             itemBuilder: (_) => [
               for (final e in _transitions.entries) CheckedPopupMenuItem(value: e.key, checked: _slide.transition == e.key, child: Text(e.value)),
@@ -783,7 +803,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
           _colorMenu('pres-background', 'Folienhintergrund', Icons.format_color_fill, (c) {
             _remember();
             _setSlide(c == null ? _slide.copyWith(clearBackground: true) : _slide.copyWith(background: c));
-          }, none: _masterSlide != null && !_editingMaster, noneLabel: 'Wie Masterfolie'),
+          }, none: _masterSlide != null && !_editingMaster, noneLabel: 'Wie Masterfolie', label: big ? 'Hintergrund' : null),
   ];
 
   List<Widget> _textTools(PptxShape s, {required bool text, required bool table, required PptxRun run}) => [
@@ -870,11 +890,14 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   ];
 
-  /// Verteilt Knöpfe auf zwei Zeilen einer Menüband-Gruppe.
+  /// Verteilt Knöpfe auf zwei Zeilen einer Menüband-Gruppe, mit etwas Luft dazwischen.
   static RibbonGroup _two(String label, List<Widget> tools) {
-    final half = (tools.length + 1) ~/ 2;
-    return RibbonGroup(label, [tools.sublist(0, half), if (tools.length > half) tools.sublist(half)]);
+    final spaced = [for (final t in tools) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: t)];
+    final half = (spaced.length + 1) ~/ 2;
+    return RibbonGroup(label, [spaced.sublist(0, half), if (spaced.length > half) spaced.sublist(half)]);
   }
+
+  static const _paragraphKeys = {'pres-align', 'pres-bullets', 'pres-numbers', 'pres-fill', 'pres-outdent', 'pres-indent'};
 
   Widget _toolbar() {
     final s = _shape;
@@ -887,7 +910,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
       const gap = SizedBox(height: 24, child: VerticalDivider());
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(children: [..._insertTools, ..._slideTools, if (chars.isNotEmpty) gap, ...chars, if (object.isNotEmpty) gap, ...object]),
+        child: Row(children: [..._insertTools(), ..._slideTools(), if (chars.isNotEmpty) gap, ...chars, if (object.isNotEmpty) gap, ...object]),
       );
     }
     // Was zum ausgewählten Objekt gehört, steht vorn.
@@ -903,13 +926,16 @@ class _PresEditorPageState extends State<PresEditorPage> {
           : const [],
       tabs: [
         RibbonTab('Start', [
-          if (chars.isNotEmpty) _two('Zeichen', chars),
+          if (chars.isNotEmpty) ...[
+            _two('Schrift', [for (final w in chars) if (!_paragraphKeys.contains((w.key as ValueKey<String>?)?.value)) w]),
+            _two('Absatz', [for (final w in chars) if (_paragraphKeys.contains((w.key as ValueKey<String>?)?.value)) w]),
+          ],
           if (object.isNotEmpty) _two('Objekt', object),
-          _two('Einfügen', _insertTools),
-          if (_slideTools.isNotEmpty) _two('Folie', _slideTools),
+          RibbonGroup('Einfügen', const [], big: _insertTools(big: true)),
+          if (!_editingMaster) RibbonGroup('Folie', const [], big: _slideTools(big: true)),
         ]),
-        RibbonTab('Einfügen', [_two('Einfügen', _insertTools)]),
-        RibbonTab('Entwurf', [_two('Folie', _slideTools)]),
+        RibbonTab('Einfügen', [RibbonGroup('Einfügen', const [], big: _insertTools(big: true))]),
+        RibbonTab('Entwurf', [RibbonGroup('Folie', const [], big: _slideTools(big: true))]),
         RibbonTab('Präsentation', [
           RibbonGroup('Zeigen', [
             [
@@ -1155,8 +1181,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   Widget _body() {
-    final main = Column(
-      children: [
+    final head = [
         if (_editingMaster)
           Material(
             color: Theme.of(context).colorScheme.secondaryContainer,
@@ -1172,6 +1197,8 @@ class _PresEditorPageState extends State<PresEditorPage> {
           ),
         _toolbar(),
         if (slimEditor(context)) OpenDocsBar(path: widget.path, sheet: false, pres: true),
+    ];
+    final content = [
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
@@ -1205,14 +1232,21 @@ class _PresEditorPageState extends State<PresEditorPage> {
             },
           ),
         ),
-      ],
-    );
+    ];
+    final main = Column(children: content);
     return LayoutBuilder(
-      builder: (_, box) => _editingMaster
-          ? main
-          : box.maxWidth >= 600
-          ? Row(children: [SizedBox(width: 160, child: _strip(Axis.vertical)), const VerticalDivider(width: 1), Expanded(child: main)])
-          : Column(children: [Expanded(child: main), if (_editing == null) SizedBox(height: 100, child: _strip(Axis.horizontal))]),
+      builder: (_, box) => Column(
+        children: [
+          ...head,
+          Expanded(
+            child: _editingMaster
+                ? main
+                : box.maxWidth >= 600
+                ? Row(children: [SizedBox(width: 160, child: _strip(Axis.vertical)), const VerticalDivider(width: 1), Expanded(child: main)])
+                : Column(children: [Expanded(child: main), if (_editing == null) SizedBox(height: 100, child: _strip(Axis.horizontal))]),
+          ),
+        ],
+      ),
     );
   }
 

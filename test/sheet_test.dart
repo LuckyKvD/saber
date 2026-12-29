@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
+import 'package:saber/pages/sheet/chart_painter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
@@ -1289,5 +1291,28 @@ void moreFunctionTests() {
     w.setStyle(0, 5, 6, const CellStyle(fill: 0xFFFFFF00));
     expect(SheetPdf.visibleBounds(w, 0), (c1: 1, r1: 1, c2: 5, r2: 6));
     expect(SheetPdf.visibleBounds(Workbook(), 0), isNull);
+  });
+
+  testWidgets('Streu-, Netz- und Wasserfalldiagramm: zeichnen und über Excel erhalten', (tester) async {
+    final w = Workbook();
+    final rows = [['x', 'Wert'], ['1', '5'], ['2', '-3'], ['4', '8']];
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < 2; c++) {
+        w.setInput(0, c, r, rows[r][c]);
+      }
+    }
+    for (final type in ['scatter', 'radar', 'waterfall']) {
+      final ch = SheetChart(type: type, c1: 0, r1: 0, c2: 1, r2: 3);
+      final data = buildChartData(w, 0, ch);
+      expect(data.xs, [1.0, 2.0, 4.0]);
+      final recorder = PictureRecorder();
+      paintChart(Canvas(recorder), const Size(360, 240), ch, data, bg: const Color(0xFFFFFFFF), fg: const Color(0xFF000000), gridColor: const Color(0xFFCCCCCC));
+      recorder.endRecording().dispose();
+      w.sheets[0].charts
+        ..clear()
+        ..add(ch);
+      final back = XlsxImport.parse(XlsxExport.build(w)).workbook;
+      expect(back.sheets[0].charts.single.type, type);
+    }
   });
 }
