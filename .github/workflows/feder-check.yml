@@ -37,6 +37,32 @@ jobs:
       - run: ./patches/pre/remove_proprietary_dependencies.sh
       - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
       - run: flutter pub get
+      - name: TEMP Paketstand und Argon2-Vergleich
+        run: |
+          git diff pubspec.lock | sed 's/^/LOCK|/'
+          mkdir -p /tmp/a2 && cd /tmp/a2
+          for v in 1.78.1 1.87; do curl -sfL -o $v.jar https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/$v/bcprov-jdk18on-$v.jar; done
+          cat > V.java <<'J'
+          import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
+          import org.bouncycastle.crypto.params.Argon2Parameters;
+          public class V {
+            public static void main(String[] args) {
+              int[][] sets = {{32,3,4,32},{19456,2,1,32},{65536,3,4,32},{65536,3,1,64}};
+              for (int[] p : sets) {
+                Argon2BytesGenerator g = new Argon2BytesGenerator();
+                g.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id).withVersion(Argon2Parameters.ARGON2_VERSION_13)
+                  .withMemoryAsKB(p[0]).withIterations(p[1]).withParallelism(p[2]).withSalt("synthetic-salt-16".getBytes()).build());
+                byte[] out = new byte[p[3]];
+                g.generateBytes("synthetisches Passwort äöü".getBytes(java.nio.charset.StandardCharsets.UTF_8), out);
+                StringBuilder h = new StringBuilder("ARGON|" + p[0] + "," + p[1] + "," + p[2] + "," + p[3] + " ");
+                for (byte b : out) h.append(String.format("%02x", b));
+                System.out.println(h);
+              }
+            }
+          }
+          J
+          for v in 1.78.1 1.87; do java -cp $v.jar V.java > $v.txt; cat $v.txt; done
+          cmp 1.78.1.txt 1.87.txt && echo "ARGON|GLEICH"
       - name: Lizenzen der Pakete (nur Information)
         run: python3 -I scripts/license_scan.py || true
       - name: Sicherheitslücken und neuere Fassungen (nur Information)
