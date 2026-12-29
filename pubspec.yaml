@@ -185,7 +185,7 @@ dependencies:
 
   flutter_hooks: ^0.21.3+1
   dynamic_yaru: ^0.3.0
-  image: 4.15.1
+  image: 4.10.2  # ab 4.11 Versionskonflikt (archive/xml)
   pool: ^1.5.2
 
 dev_dependencies:
