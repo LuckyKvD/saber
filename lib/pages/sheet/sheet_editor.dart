@@ -1932,26 +1932,43 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     setState(() {});
   }
 
-  /// Menü zu den markierten Zellen (nach langem Druck), wie das Kontextmenü am Rechner.
-  Future<void> _cellMenu(Offset global) async {
-    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size),
-      items: const [
-        PopupMenuItem(key: Key('cell-copy'), value: 'copy', child: Text('Kopieren')),
-        PopupMenuItem(value: 'cut', child: Text('Ausschneiden')),
-        PopupMenuItem(value: 'paste', child: Text('Einfügen')),
-        PopupMenuDivider(),
-        PopupMenuItem(key: Key('cell-insert'), value: 'ins', child: Text('Zellen einfügen …')),
-        PopupMenuItem(key: Key('cell-delete'), value: 'del', child: Text('Zellen löschen …')),
-        PopupMenuItem(value: 'clear', child: Text('Inhalte löschen')),
-        PopupMenuDivider(),
-        PopupMenuItem(value: 'fitc', child: Text('Optimale Spaltenbreite')),
-        PopupMenuItem(value: 'fitr', child: Text('Optimale Zeilenhöhe')),
-      ],
+  PopupMenuItem<String> _mi(String value, IconData? icon, String text, {bool enabled = true, Key? key}) {
+    return PopupMenuItem<String>(
+      key: key,
+      value: value,
+      enabled: enabled,
+      height: 40,
+      child: Row(
+        children: [
+          SizedBox(width: 32, child: icon == null ? null : Icon(icon, size: 20)),
+          Text(text),
+        ],
+      ),
     );
-    if (v == null || !mounted) return;
+  }
+
+  Future<String?> _popup(Offset global, List<PopupMenuEntry<String>> items) {
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    return showMenu<String>(context: context, position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size), items: items);
+  }
+
+  Future<bool> _canPaste() async {
+    try {
+      return await Clipboard.hasStrings();
+    } catch (_) {
+      return true; // unbekannt: lieber anbieten
+    }
+  }
+
+  List<PopupMenuEntry<String>> _clipItems(bool canPaste) => [
+    _mi('cut', Icons.content_cut, 'Ausschneiden'),
+    _mi('copy', Icons.copy, 'Kopieren', key: const Key('cell-copy')),
+    _mi('paste', Icons.paste, 'Einfügen', enabled: canPaste),
+    _mi('erase', null, 'Selektiv löschen  ▸'),
+  ];
+
+  /// Gemeinsame Einträge des Zell- und des Kopfmenüs; `true`, wenn [v] erledigt ist.
+  Future<bool> _commonAction(String v, Offset global) async {
     switch (v) {
       case 'copy':
         await _copy();
@@ -1959,12 +1976,151 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         await _copy(cut: true);
       case 'paste':
         await _paste();
-      case 'clear':
-        final r = _rng;
-        _pushUndo();
-        _wb!.clearRange(_si, r.c1, r.r1, r.c2, r.r2);
-        _touch();
-        setState(_syncField);
+      case 'erase':
+        final what = await _popup(global, [_mi('v', null, 'Inhalte'), _mi('f', null, 'Formate'), _mi('a', null, 'Inhalte und Formate')]);
+        if (what != null && mounted) _erase(what);
+      case 'cellfmt':
+        await _cellDialog();
+      case 'charfmt':
+        await _charDialog();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void _erase(String what) {
+    _commit();
+    if (_deny()) return;
+    final r = _rng;
+    final wb = _wb!;
+    _pushUndo();
+    if (what == 'v') wb.clearRange(_si, r.c1, r.r1, r.c2, r.r2);
+    if (what == 'a') wb.clearRange(_si, r.c1, r.r1, r.c2, r.r2, formats: true);
+    if (what == 'f') {
+      for (final k in wb.sheets[_si].cells.keys.toList()) {
+        final c = Sheet.colOf(k), row = Sheet.rowOf(k);
+        if (c >= r.c1 && c <= r.c2 && row >= r.r1 && row <= r.r2) wb.setStyle(_si, c, row, CellStyle.none);
+      }
+    }
+    _touch();
+    setState(_syncField);
+  }
+
+  Future<String?> _choose(String title, Map<String, String> entries) {
+    return showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text(title),
+        children: [for (final e in entries.entries) SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Text(e.value))],
+      ),
+    );
+  }
+
+  Future<void> _cellDialog() async {
+    final v = await _choose('Zelle', const {
+      'g': 'Zahlenformat: Standard',
+      'n': 'Zahlenformat: Zahl (1.234,00)',
+      'c': 'Zahlenformat: Währung Euro',
+      'p': 'Zahlenformat: Prozent',
+      'd': 'Zahlenformat: Datum',
+      'l': 'Linksbündig',
+      'm': 'Zentriert',
+      'r': 'Rechtsbündig',
+      'w': 'Zeilenumbruch ein/aus',
+      'box': 'Alle Rahmenlinien',
+      'nobox': 'Kein Rahmen',
+      'fill': 'Hintergrundfarbe …',
+      'merge': 'Zellen verbinden / aufheben',
+    });
+    if (v == null || !mounted) return;
+    switch (v) {
+      case 'g':
+        _setFmt(null);
+      case 'n':
+        _setFmt(const NumFmt(FmtKind.number));
+      case 'c':
+        _setFmt(const NumFmt(FmtKind.currency));
+      case 'p':
+        _setFmt(const NumFmt(FmtKind.percent, decimals: 0));
+      case 'd':
+        _setFmt(const NumFmt(FmtKind.date));
+      case 'l':
+        _setAlign(1);
+      case 'm':
+        _setAlign(2);
+      case 'r':
+        _setAlign(3);
+      case 'w':
+        _toggleWrap();
+      case 'box':
+        _setBorder('all');
+      case 'nobox':
+        _setBorder('none');
+      case 'fill':
+        _pickFill();
+      case 'merge':
+        _toggleMerge();
+    }
+  }
+
+  Future<void> _charDialog() async {
+    final v = await _choose('Zeichen', const {
+      'b': 'Fett ein/aus',
+      'i': 'Kursiv ein/aus',
+      'u': 'Unterstrichen (einfach, doppelt, aus)',
+      's': 'Durchgestrichen ein/aus',
+      'font': 'Schriftart …',
+      'size': 'Schriftgröße …',
+      'color': 'Schriftfarbe …',
+    });
+    if (v == null || !mounted) return;
+    switch (v) {
+      case 'b':
+        _toggleBold();
+      case 'i':
+        _toggleItalic();
+      case 'u':
+        _toggleUnderline();
+      case 's':
+        _toggleStrike();
+      case 'color':
+        _pickTextColor();
+      case 'font':
+        final f = await _choose('Schriftart', {for (final e in _fontChoices.entries) e.key ?? '': e.value});
+        if (f != null && mounted) _setFont(f == '' ? null : f);
+      case 'size':
+        final z = await _choose('Schriftgröße', {for (final z in _sizeChoices) '$z': '$z'});
+        if (z != null && mounted) _setSize(z == '11' ? null : double.parse(z));
+    }
+  }
+
+  /// Menü zu den markierten Zellen (nach langem Druck), wie das Kontextmenü am Rechner.
+  Future<void> _cellMenu(Offset global) async {
+    final canPaste = await _canPaste();
+    if (!mounted) return;
+    final v = await _popup(global, [
+      ..._clipItems(canPaste),
+      const PopupMenuDivider(),
+      _mi('ins', Icons.add_box_outlined, 'Zellen einfügen …', key: const Key('cell-insert')),
+      _mi('del', Icons.indeterminate_check_box_outlined, 'Zellen löschen …', key: const Key('cell-delete')),
+      const PopupMenuDivider(),
+      _mi('rowh', Icons.height, 'Zeilenhöhe …'),
+      _mi('fitr', null, 'Optimale Höhe'),
+      _mi('colw', Icons.width_normal_outlined, 'Spaltenbreite …'),
+      _mi('fitc', null, 'Optimale Breite'),
+      const PopupMenuDivider(),
+      _mi('cellfmt', Icons.crop_square, 'Zelle …'),
+      _mi('charfmt', Icons.text_fields, 'Zeichen …'),
+    ]);
+    if (v == null || !mounted) return;
+    if (await _commonAction(v, global) || !mounted) return;
+    switch (v) {
+      case 'rowh':
+        await _rowHeight();
+      case 'colw':
+        await _colWidth();
       case 'fitc':
         _autoFit();
       case 'fitr':
@@ -2981,47 +3137,31 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     HapticFeedback.selectionClick();
     final r = _rng;
     final n = col ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
-    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size),
-      items: col
-          ? [
-              const PopupMenuItem(value: 'before', child: Text('Spalten davor einfügen …')),
-              const PopupMenuItem(value: 'after', child: Text('Spalten danach einfügen …')),
-              const PopupMenuItem(value: 'del', child: Text('Spalten löschen')),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'brk',
-                child: Text(_wb!.sheets[_si].colBreaks.contains(r.c1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
-              ),
-              const PopupMenuItem(value: 'size', child: Text('Spaltenbreite …')),
-              const PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
-            ]
-          : [
-              const PopupMenuItem(value: 'before', child: Text('Zeilen davor einfügen …')),
-              const PopupMenuItem(value: 'after', child: Text('Zeilen danach einfügen …')),
-              const PopupMenuItem(value: 'del', child: Text('Zeilen löschen')),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'brk',
-                child: Text(_wb!.sheets[_si].rowBreaks.contains(r.r1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
-              ),
-              const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
-              const PopupMenuItem(value: 'fit', child: Text('Optimale Zeilenhöhe')),
-              const PopupMenuItem(value: 'hide', child: Text('Zeilen ausblenden')),
-              const PopupMenuItem(value: 'unhide', child: Text('Angrenzende ausgeblendete Zeilen einblenden')),
-              const PopupMenuItem(value: 'unhideall', child: Text('Alle Zeilen im Blatt einblenden')),
-            ],
-    );
-    if (v == null || !mounted) return;
+    final canPaste = await _canPaste();
+    if (!mounted) return;
     final label = col ? 'Spalten' : 'Zeilen';
+    final sh = _wb!.sheets[_si];
+    final brk = col ? sh.colBreaks.contains(r.c1) : sh.rowBreaks.contains(r.r1);
+    final v = await _popup(global, [
+      ..._clipItems(canPaste),
+      const PopupMenuDivider(),
+      _mi('ins', Icons.add_box_outlined, '$label einfügen ($n)'),
+      _mi('del', Icons.indeterminate_check_box_outlined, '$label löschen'),
+      const PopupMenuDivider(),
+      _mi('size', col ? Icons.width_normal_outlined : Icons.height, col ? 'Spaltenbreite …' : 'Zeilenhöhe …'),
+      _mi('fit', null, col ? 'Optimale Breite' : 'Optimale Höhe'),
+      if (!col) _mi('unhide', null, 'Einblenden'),
+      if (!col) _mi('hide', null, 'Ausblenden'),
+      const PopupMenuDivider(),
+      _mi('cellfmt', Icons.crop_square, 'Zelle …'),
+      _mi('charfmt', Icons.text_fields, 'Zeichen …'),
+      _mi('brk', Icons.insert_page_break_outlined, brk ? 'Seitenumbruch entfernen' : 'Seitenumbruch davor'),
+    ]);
+    if (v == null || !mounted) return;
+    if (await _commonAction(v, global) || !mounted) return;
     switch (v) {
-      case 'before' || 'after':
-        final c = await _askCount('Wie viele $label einfügen?', n);
-        if (c == null) return;
-        final at = v == 'before' ? (col ? r.c1 : r.r1) : (col ? r.c2 : r.r2) + 1;
-        _applyStructure(!col, true, at, c);
+      case 'ins':
+        _applyStructure(!col, true, col ? r.c1 : r.r1, n);
       case 'del':
         _applyStructure(!col, false, col ? r.c1 : r.r1, n);
       case 'brk':
@@ -3046,18 +3186,17 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _wb!.chartChanged();
         _touch();
         setState(() {});
-      case 'unhide' || 'unhideall':
+      case 'unhide':
         final sh = _wb!.sheets[_si];
         if (sh.hiddenRows.isEmpty) {
           _snack('Es sind keine Zeilen ausgeblendet.');
           return;
         }
         _pushUndo();
-        if (v == 'unhideall') {
-          sh.hiddenRows.clear();
-        } else {
-          // Ausgeblendete Zeilen haben keine Höhe und lassen sich nicht antippen:
-          // Deshalb werden auch die direkt angrenzenden ausgeblendeten Zeilen eingeblendet.
+        // Eingeblendet wird in und neben der Markierung; liegt dort nichts, alles.
+        final before = sh.hiddenRows.length;
+        {
+          // Ausgeblendete Zeilen haben keine Höhe und lassen sich nicht antippen.
           var lo = r.r1;
           var hi = r.r2;
           while (sh.hiddenRows.contains(lo - 1)) {
@@ -3070,6 +3209,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             sh.hiddenRows.remove(rr);
           }
         }
+        if (sh.hiddenRows.length == before) sh.hiddenRows.clear();
         _wb!.chartChanged();
         _touch();
         setState(() {});

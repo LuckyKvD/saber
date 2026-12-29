@@ -301,14 +301,11 @@ void main() {
     final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
     await tester.longPressAt(o + const Offset(32 + 96 + 48, 10)); // Kopf von B
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Spalten davor einfügen …'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '2');
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Spalten einfügen (1)'));
     await tester.pumpAndSettle();
     expect(wb.rawAt(0, 0, 0), 'a');
     expect(wb.rawAt(0, 1, 0), '');
-    expect(wb.rawAt(0, 3, 0), 'b');
+    expect(wb.rawAt(0, 2, 0), 'b');
   });
 
   testWidgets('Langdruck auf Zeilenkopf: Zeilen löschen behält die übrigen Daten', (tester) async {
@@ -335,14 +332,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await menu(2, 'Zeilen ausblenden'); // Zeile 3
+    await menu(2, 'Ausblenden'); // Zeile 3
     expect(wb.sheets[0].hiddenRows, {2});
-    await menu(1, 'Angrenzende ausgeblendete Zeilen einblenden'); // Kopf von Zeile 2
+    await menu(1, 'Einblenden'); // Kopf von Zeile 2
     expect(wb.sheets[0].hiddenRows, isEmpty);
-    await menu(2, 'Zeilen ausblenden');
-    await menu(3, 'Zeilen ausblenden'); // zweite Zeile ausblenden
+    await menu(2, 'Ausblenden');
+    await menu(3, 'Ausblenden'); // zweite Zeile ausblenden
     expect(wb.sheets[0].hiddenRows.length, 2);
-    await menu(1, 'Alle Zeilen im Blatt einblenden');
+    await menu(1, 'Einblenden');
     expect(wb.sheets[0].hiddenRows, isEmpty);
   });
 
