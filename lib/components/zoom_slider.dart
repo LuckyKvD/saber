@@ -13,7 +13,10 @@ class ZoomSlider extends StatelessWidget {
       InkWell(key: Key(key), onTap: onTap, child: SizedBox(width: 30, height: 28, child: Icon(icon, size: 16)));
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Material(
+    // Eigene Fläche: Die Tabelle nutzt noch die Material-Widgets von Flutter.
+    type: MaterialType.transparency,
+    child: Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       _icon('zoom-out', Icons.remove, () => _set(value - 0.1)),
@@ -36,5 +39,6 @@ class ZoomSlider extends StatelessWidget {
         child: SizedBox(width: 48, height: 28, child: Center(child: Text('${(value * 100).round()} %', style: const TextStyle(fontSize: 12)))),
       ),
     ],
+  ),
   );
 }
