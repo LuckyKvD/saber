@@ -39,6 +39,8 @@ jobs:
       - run: flutter pub get
       - name: Lizenzen der Pakete (nur Information)
         run: python3 -I scripts/license_scan.py || true
+      - name: Sicherheitslücken und neuere Fassungen (nur Information)
+        run: python3 -I scripts/dep_scan.py || true
       - name: Analyze
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Tests (Post und betroffene Teile)
