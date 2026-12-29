@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
+import 'package:saber/components/ribbon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -255,6 +256,7 @@ class _GlobalNavState extends State<GlobalNav> {
   @override
   Widget build(BuildContext context) {
     final mode = stows.navBarMode.value;
+    topBarOff = mode == NavBarMode.off;
     final routes = HomeRoutes.routes;
     final top = widget.observer.topPage;
     final suppressed = NavSuppress.count.value > 0 || DynamicMaterialApp.isFullscreen;

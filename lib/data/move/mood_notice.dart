@@ -19,6 +19,9 @@ abstract class MoodNotices {
   static int idFor(DateTime day, MoodSlot slot) =>
       firstId + (DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/ 86400000 % _ring) * 3 + slot.index;
 
+  /// Zu welcher Abfrage die Meldungs-Kennung [id] gehört, sonst `null`.
+  static MoodSlot? slotOf(int id) => id >= firstId && id < firstId + _ring * 3 ? MoodSlot.values[(id - firstId) % 3] : null;
+
   static DateTime _time(DateTime day, int minute) => DateTime(day.year, day.month, day.day, minute ~/ 60, minute % 60);
 
   /// Was geplant und was entfernt wird. Von den bereits fälligen bleibt nur die jüngste unbeantwortete stehen.

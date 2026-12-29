@@ -1,9 +1,49 @@
 import 'dart:async';
 
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/move/mood.dart';
+import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/move_repo.dart';
+
+/// Zeigt, was bei Android wirklich vorgemerkt ist: So lässt sich unterscheiden, ob Feder nicht
+/// plant oder das Gerät die Meldung unterdrückt.
+class _Planned extends StatefulWidget {
+  const _Planned();
+
+  @override
+  State<_Planned> createState() => _PlannedState();
+}
+
+class _PlannedState extends State<_Planned> {
+  String? _text;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final pending = await FlutterLocalNotificationsPlugin().pendingNotificationRequests();
+      final count = List.filled(MoodSlot.values.length, 0);
+      for (final p in pending) {
+        final slot = MoodNotices.slotOf(p.id);
+        if (slot != null) count[slot.index]++;
+      }
+      if (mounted) setState(() => _text = [for (final s in MoodSlot.values) '${s.label} ${count[s.index]}'].join(' · '));
+    } on Object {
+      // Ohne Android (Test, Rechner) bleibt die Zeile weg.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _text == null
+      ? const SizedBox.shrink()
+      : ListTile(key: const Key('mood-planned'), dense: true, title: const Text('Bei Android vorgemerkt'), subtitle: Text(_text!));
+}
 
 /// Fragt nach dem Befinden; ein vorhandener Eintrag dieses Geräts wird vorbelegt und ersetzt.
 Future<void> showMoodDialog(BuildContext context, MoveRepo repo, DateTime day, MoodSlot slot) async {
@@ -167,6 +207,7 @@ class MoodPage extends StatelessWidget {
                     value: config.ai,
                     onChanged: (on) => unawaited(repo.set(MoodLog.configKey, MoodConfig(config.minutes, ai: on).toJson())),
                   ),
+                  const _Planned(),
                 ],
               ),
             ),

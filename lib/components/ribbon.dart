@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/prefs.dart';
 
 /// Eine beschriftete Gruppe im Menüband: große Knöpfe und bis zu zwei Zeilen kleine.
 class RibbonGroup {
@@ -19,8 +18,11 @@ class RibbonTab {
 /// Ab dieser kürzeren Seite (kleines Tablet) gibt es das Menüband; schmale Geräte behalten die Leiste.
 bool useRibbon(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= 480;
 
+/// Von der oberen Leiste gesetzt: Ist sie abgeschaltet, braucht der Editor seine Titelzeile als Rückweg.
+var topBarOff = false;
+
 /// Mit Menüband entfällt im Editor die Titelzeile, sofern die obere Leiste als Rückweg da ist.
-bool slimEditor(BuildContext context) => useRibbon(context) && stows.navBarMode.value != 0;
+bool slimEditor(BuildContext context) => useRibbon(context) && !topBarOff;
 
 const _rowHeight = 32.0;
 const _bandHeight = 66.0;
