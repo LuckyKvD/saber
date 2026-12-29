@@ -42,6 +42,28 @@ abstract class PdfPrint {
     return out.toList()..sort();
   }
 
+  /// Papierformat der ersten Seite. Android öffnet seinen Druckdialog sonst immer in A4 hoch
+  /// und quetscht Querseiten hinein.
+  static Future<PdfPageFormat> pageFormat(Uint8List bytes) async {
+    try {
+      final doc = await PdfDocument.openData(bytes);
+      try {
+        final p = doc.pages.first;
+        return PdfPageFormat(p.width, p.height);
+      } finally {
+        await doc.dispose();
+      }
+    } catch (_) {
+      return PdfPageFormat.a4;
+    }
+  }
+
+  /// Übergibt ein fertiges PDF samt seiner Ausrichtung an den Druckdialog.
+  static Future<void> layout(Uint8List bytes, String name) async {
+    final format = await pageFormat(bytes);
+    await Printing.layoutPdf(name: name, format: format, onLayout: (_) async => bytes);
+  }
+
   static Future<int> pageCount(Uint8List bytes) async {
     final doc = await PdfDocument.openData(bytes);
     try {
@@ -105,7 +127,7 @@ abstract class PdfPrint {
       final choice = total <= 1 ? (pages: [0], twoUp: false) : await askPages(context, total: total, current: current, action: 'Drucken');
       if (choice == null) return;
       final out = await extract(bytes, choice.pages, total, twoUp: choice.twoUp);
-      await Printing.layoutPdf(name: _clean(name), onLayout: (_) async => out);
+      await layout(out, _clean(name));
     } catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('Drucken fehlgeschlagen: $e')));
     }

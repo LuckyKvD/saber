@@ -34,7 +34,11 @@ import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_ink.dart';
+import 'package:saber/components/open_docs_bar.dart';
+import 'package:saber/components/ribbon.dart';
+import 'package:saber/data/doc_layout.dart';
 import 'package:saber/pages/document/doc_find_bar.dart';
+import 'package:saber/pages/document/doc_status_bar.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
@@ -1156,9 +1160,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                       ? DocInkBar(ink: _ink, onDone: _finishInk)
                       : ValueListenableBuilder<QuillController?>(
                           valueListenable: _cellCtl,
-                          builder: (_, cc, _) => KeyedSubtree(
+                          builder: (context, cc, _) => KeyedSubtree(
                             key: ValueKey(cc ?? c),
-                            child: buildDocToolbar(
+                            child: useRibbon(context) ? _ribbon(c, cc) : buildDocToolbar(
                               cc ?? c,
                               onPageBreak: cc == null ? () => _insertPageBreak(c) : null,
                               onFootnote: cc == null ? () => _insertTextEmbed(c, docFootnoteEmbed) : null,
@@ -1168,16 +1172,94 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           ),
                         ),
                 ),
+                OpenDocsBar(path: widget.path, sheet: false),
                 if (_finding) DocFindBar(key: ValueKey(c), controller: c, onClose: () => setState(() => _finding = false), onEdited: _markDirty),
                 const Divider(height: 1),
                 Expanded(child: _mirror.area(_sheet(c))),
+                if (useRibbon(context)) DocStatusBar(controller: c, pages: () => _pageOf(c), words: () => countWords(c.document.toDelta().toJson())),
               ],
             ),
     );
   }
 
+  DocLayout? _docLayout;
+
+  (int, int)? _pageOf(QuillController c) {
+    final l = _docLayout;
+    if (l == null || l.pages.isEmpty) return null;
+    final at = l.caretRect(c.selection.baseOffset.clamp(0, c.document.length - 1));
+    return ((at?.page ?? 0) + 1, l.pages.length);
+  }
+
+  /// Menüband für breite Bildschirme; [cc] ist der Controller der gerade bearbeiteten Tabellenzelle.
+  Widget _ribbon(QuillController c, QuillController? cc) {
+    Widget m(IconData icon, String label, String value) => ribbonAction(icon, label, () => unawaited(_export(value)), key: Key('rb-$value'));
+    Widget a(IconData icon, String label, VoidCallback onPressed) => ribbonAction(icon, label, onPressed);
+    return Ribbon(
+      id: 'doc',
+      tabs: [
+        RibbonTab('Start', buildDocRibbonGroups(cc ?? c)),
+        RibbonTab('Datei', [
+          RibbonGroup('Speichern', [
+            [m(Icons.save_as_outlined, 'Speichern unter (Kopie) …', 'saveas'), m(Icons.note_add_outlined, 'Als Vorlage …', 'template')],
+            [m(Icons.print_outlined, 'Drucken / PDF', 'pdf'), m(Icons.share_outlined, 'Word teilen', 'word'), m(Icons.share_outlined, 'ODT teilen', 'odt')],
+          ]),
+        ]),
+        RibbonTab('Einfügen', [
+          RibbonGroup('Objekte', [
+            [
+              a(Icons.image_outlined, 'Bild', () => unawaited(_insertImage())),
+              a(Icons.table_chart_outlined, 'Tabelle', () async {
+                await chooseAndInsertTable(context, c, _doc);
+                _rev++;
+                _markDirty();
+              }),
+              a(Icons.draw_outlined, 'Zeichnen', () => _ink.setActive(true)),
+            ],
+            [
+              for (final e in DocShape.kinds.entries) a(Icons.category_outlined, e.value, () => _insertShape(e.key)),
+            ],
+          ]),
+          if (cc == null)
+            RibbonGroup('Text', [
+              [a(Icons.insert_page_break_outlined, 'Seitenumbruch', () => _insertPageBreak(c)), a(Icons.add_comment_outlined, 'Kommentar', () => unawaited(_insertTextEmbed(c, docCommentEmbed)))],
+              [a(Icons.vertical_align_bottom, 'Fußnote', () => unawaited(_insertTextEmbed(c, docFootnoteEmbed))), a(Icons.bookmark_add_outlined, 'Stichwort', () => unawaited(_insertTextEmbed(c, docIndexEmbed)))],
+            ]),
+        ]),
+        RibbonTab('Layout', [
+          RibbonGroup('Seite', [
+            [m(Icons.tune, 'Seite einrichten …', 'setup'), m(Icons.view_column_outlined, 'Spalten …', 'columns')],
+            [m(Icons.style_outlined, 'Formatvorlagen …', 'styles')],
+          ]),
+        ]),
+        RibbonTab('Verweise', [
+          RibbonGroup('Verzeichnisse', [
+            [m(Icons.toc, 'Inhaltsverzeichnis', 'toc'), m(Icons.sort_by_alpha, 'Stichwortverzeichnis', 'index')],
+            [m(Icons.notes, 'Fußnoten …', 'notes'), m(Icons.bookmarks_outlined, 'Stichwörter …', 'marks')],
+          ]),
+        ]),
+        RibbonTab('Überprüfen', [
+          RibbonGroup('Prüfen', [
+            [m(Icons.spellcheck, 'Rechtschreibung …', 'spell'), m(Icons.auto_awesome, 'KI: Text bearbeiten …', 'ai')],
+            [m(Icons.numbers, 'Wörter zählen', 'words')],
+          ]),
+          RibbonGroup('Änderungen', [
+            [m(Icons.track_changes, 'Aufzeichnen', 'track'), m(Icons.rate_review_outlined, 'Prüfen …', 'changes')],
+            [m(Icons.add_comment_outlined, 'Kommentar …', 'comment'), m(Icons.comment_outlined, 'Alle Kommentare …', 'comments')],
+          ]),
+        ]),
+        RibbonTab('Ansicht', [
+          RibbonGroup('Ansicht', [
+            [m(Icons.search, 'Suchen und Ersetzen …', 'find')],
+          ]),
+        ]),
+      ],
+    );
+  }
+
   Widget _sheet(QuillController c) {
     return PagedEditor(
+      onLayout: (l) => _docLayout = l,
       controller: c,
       doc: _doc,
       revision: _rev,

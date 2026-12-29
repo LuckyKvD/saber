@@ -2802,3 +2802,10 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Langer Druck auf eine Zelle, die markierte Fläche oder einen Kopf öffnet das Menü: Ausschneiden, Kopieren, Einfügen, selektiv löschen, Zellen bzw. Zeilen/Spalten einfügen (so viele wie markiert) und löschen, Höhe/Breite, ein-/ausblenden, Zelle …, Zeichen …. Diagramme, bedingte Formate und Datenprüfungen wandern beim Verschieben einzelner Zellen nicht mit.
 - Optimale Breite/Höhe auch per Doppeltipp auf die Trennlinie im Kopf.
 - Druck: „Alles auf eine Seite“ vergrößert oder verkleinert auf die ganze Seite (mittig), dazu „Alle Spalten auf eine Seite“ und „Alle Zeilen auf eine Seite“. Langer Text läuft wie am Bildschirm in leere Nachbarzellen und wird nicht mehr abgeschnitten.
+
+## Menüband, Statuszeile, Reiter offener Dateien, Druckformat (2.13.0)
+
+- Ab kleinem Tablet: Menüband mit Reitern in Tabellen, Dokumenten und Präsentationen. Verschiebbar (Finger, Maus, Mausrad), ganz (Pfeil bzw. aktiver Reiter) oder je Gruppe (Gruppenname) einklappbar. Schmale Geräte behalten die bisherige Leiste.
+- Statuszeile: Tabelle mit Blatt, Anzahl, Summe, Mittelwert der Markierung und Zoom; Dokument mit Seite, Wörtern, Zeichen.
+- Sind mehrere Dokumente oder Tabellen geöffnet worden, erscheinen Reiter zum Wechseln (bis 8, nur bis zum Neustart).
+- Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.

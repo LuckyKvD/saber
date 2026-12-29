@@ -167,6 +167,22 @@ abstract class SheetPdf {
     return out;
   }
 
+  /// Vorschlag für den Druckdialog, wenn die Datei nichts vorgibt: breite Blätter quer;
+  /// passt alles gut lesbar auf eine Seite, wird diese ausgefüllt, sonst nur die Breite angepasst.
+  static ({bool landscape, PrintFit fit}) suggest(Workbook wb, int si, {({int c1, int r1, int c2, int r2})? selection, String paper = 'A4'}) {
+    final sh = wb.sheets[si];
+    final c1 = selection?.c1 ?? 0, r1 = selection?.r1 ?? 0;
+    final c2 = selection?.c2 ?? _overflowCol(wb, si, math.max(0, sh.maxCol));
+    final r2 = math.min(selection?.r2 ?? math.max(0, sh.maxRow), 20000);
+    final g = GridGeom(wb, si, c2 + 1, r2 + 1, 1);
+    final w = math.max(1.0, (g.colPos[c2 + 1] - g.colPos[c1]) * _pt);
+    final h = math.max(1.0, (g.rowPos[r2 + 1] - g.rowPos[r1]) * _pt);
+    final landscape = w > h;
+    final (pw0, ph0) = SheetPage.papers[paper] ?? SheetPage.papers['A4']!;
+    final scale = math.min(((landscape ? ph0 : pw0) - 72) / w, ((landscape ? pw0 : ph0) - 72) / h);
+    return (landscape: landscape, fit: scale >= 0.6 ? PrintFit.page : PrintFit.width);
+  }
+
   /// [si]: aktuelles Blatt, [selection]: markierter Bereich (für [PrintScope.selection]).
   static Future<Uint8List> build(
     Workbook wb,

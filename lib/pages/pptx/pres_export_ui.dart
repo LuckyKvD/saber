@@ -172,7 +172,7 @@ abstract class PresFiles {
         bytes = what == 'odp' ? OdpExport.build(chosen) : PptxExport.build(chosen);
       }
       if (what == 'print') {
-        await Printing.layoutPdf(name: safe, onLayout: (_) async => bytes);
+        await PdfPrint.layout(bytes, safe);
         return;
       }
       final tmp = await getTemporaryDirectory();

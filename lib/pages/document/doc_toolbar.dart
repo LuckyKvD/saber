@@ -1,6 +1,37 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ribbon.dart';
+
+/// Schriften, Größen und Zeilenabstände der Leiste und des Menübands.
+final docButtonOptions = QuillSimpleToolbarButtonOptions(
+        selectLineHeightStyleDropdownButton: const QuillToolbarSelectLineHeightStyleDropdownButtonOptions(
+          attributes: [
+            LineHeightAttribute(lineHeight: 0.5),
+            LineHeightAttribute(lineHeight: 0.8),
+            LineHeightAttribute(lineHeight: 0.9),
+            LineHeightAttribute.lineHeightNormal,
+            LineHeightAttribute.lineHeightTight,
+            LineHeightAttribute.lineHeightOneAndHalf,
+            LineHeightAttribute.lineHeightDouble,
+          ],
+        ),
+        fontFamily: const QuillToolbarFontFamilyButtonOptions(
+          items: {
+            'Arial': 'LiberationSans',
+            'Times New Roman': 'LiberationSerif',
+            'Courier New': 'LiberationMono',
+            'Calibri': 'Carlito',
+          },
+          initialValue: 'Arial',
+        ),
+        fontSize: QuillToolbarFontSizeButtonOptions(
+          items: {
+            for (final s in [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48]) '$s': '$s',
+          },
+          initialValue: '11',
+        ),
+      );
 
 /// Formatierungsleiste für Dokumente (Haupttext sowie Kopf-/Fußzeilen).
 /// [onPageBreak]: nur im Haupttext (nicht in Kopf-/Fußzeilen und Tabellenzellen).
@@ -60,34 +91,80 @@ Widget buildDocToolbar(
       ],
       showIndent: true,
       showSearchButton: false,
-      buttonOptions: QuillSimpleToolbarButtonOptions(
-        selectLineHeightStyleDropdownButton: const QuillToolbarSelectLineHeightStyleDropdownButtonOptions(
-          attributes: [
-            LineHeightAttribute(lineHeight: 0.5),
-            LineHeightAttribute(lineHeight: 0.8),
-            LineHeightAttribute(lineHeight: 0.9),
-            LineHeightAttribute.lineHeightNormal,
-            LineHeightAttribute.lineHeightTight,
-            LineHeightAttribute.lineHeightOneAndHalf,
-            LineHeightAttribute.lineHeightDouble,
-          ],
-        ),
-        fontFamily: const QuillToolbarFontFamilyButtonOptions(
-          items: {
-            'Arial': 'LiberationSans',
-            'Times New Roman': 'LiberationSerif',
-            'Courier New': 'LiberationMono',
-            'Calibri': 'Carlito',
-          },
-          initialValue: 'Arial',
-        ),
-        fontSize: QuillToolbarFontSizeButtonOptions(
-          items: {
-            for (final s in [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48]) '$s': '$s',
-          },
-          initialValue: '11',
-        ),
-      ),
+      buttonOptions: docButtonOptions,
     ),
   );
+}
+
+/// Die Knöpfe der Leiste in Gruppen für das Menüband.
+List<RibbonGroup> buildDocRibbonGroups(QuillController c) {
+  Widget part({
+    bool history = false,
+    bool font = false,
+    bool size = false,
+    bool marks = false,
+    bool script = false,
+    bool colors = false,
+    bool header = false,
+    bool lists = false,
+    bool indent = false,
+    bool align = false,
+    bool lineHeight = false,
+    bool clear = false,
+  }) => QuillSimpleToolbar(
+    controller: c,
+    config: QuillSimpleToolbarConfig(
+      multiRowsDisplay: true,
+      showDividers: false,
+      showUndo: history,
+      showRedo: history,
+      showFontFamily: font,
+      showFontSize: size,
+      showBoldButton: marks,
+      showItalicButton: marks,
+      showUnderLineButton: marks,
+      showStrikeThrough: marks,
+      showSubscript: script,
+      showSuperscript: script,
+      showColorButton: colors,
+      showBackgroundColorButton: colors,
+      showHeaderStyle: header,
+      showListNumbers: lists,
+      showListBullets: lists,
+      showListCheck: lists,
+      showIndent: indent,
+      showAlignmentButtons: align,
+      showJustifyAlignment: align,
+      showLineHeightButton: lineHeight,
+      showClearFormat: clear,
+      showInlineCode: false,
+      showCodeBlock: false,
+      showQuote: false,
+      showLink: false,
+      showSmallButton: false,
+      showClipboardCut: false,
+      showClipboardCopy: false,
+      showClipboardPaste: false,
+      showSearchButton: false,
+      showDirection: false,
+      buttonOptions: docButtonOptions,
+    ),
+  );
+  return [
+    RibbonGroup('Bearbeiten', [
+      [part(history: true)],
+      [part(clear: true)],
+    ]),
+    RibbonGroup('Zeichen', [
+      [part(font: true), part(size: true), part(colors: true)],
+      [part(marks: true), part(script: true)],
+    ]),
+    RibbonGroup('Absatz', [
+      [part(lists: true), part(indent: true)],
+      [part(align: true), part(lineHeight: true)],
+    ]),
+    RibbonGroup('Vorlagen', [
+      [part(header: true)],
+    ]),
+  ];
 }

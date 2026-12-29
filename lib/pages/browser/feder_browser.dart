@@ -1,3 +1,4 @@
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -686,7 +687,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
         unawaited(r.file.delete().catchError((_) => r.file));
         if (!mounted) return;
         setState(() => _status = null);
-        await Printing.layoutPdf(name: r.name, onLayout: (_) async => bytes);
+        await PdfPrint.layout(bytes, r.name);
         return;
       }
       final html = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult('document.documentElement.outerHTML')).toString();

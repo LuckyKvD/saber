@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/app_restart.dart';
@@ -740,15 +741,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     ],
   );
 
-  Widget _toolbar() {
-    final s = _shape;
-    final text = s != null && (s.kind == PptxKind.text || s.kind == PptxKind.shape);
-    final table = s != null && s.kind == PptxKind.table;
-    final run = _firstRun;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
+  List<Widget> get _insertTools => [
           _button('pres-add-text', 'Textfeld einfügen', Icons.text_fields, () => _addShape(PresCodec.textBox(_width * 0.2, _height * 0.4, _width * 0.6, _height * 0.2))),
           _button('pres-add-image', 'Bild aus der Galerie', Icons.image_outlined, () => _addImage(PhotoSource.gallery)),
           _button('pres-add-photo', 'Foto aufnehmen', Icons.photo_camera_outlined, () => _addImage(PhotoSource.camera)),
@@ -763,6 +756,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
               PopupMenuItem(value: true, child: Text('Feder-Tabelle einfügen')),
             ],
           ),
+  ];
+
+  List<Widget> get _slideTools => [
           if (!_editingMaster) _button('pres-master', 'Masterfolie', Icons.dashboard_customize_outlined, _openMaster, active: _masterSlide != null),
           if (!_editingMaster) PopupMenuButton<String>(
             key: const Key('pres-transition'),
@@ -781,8 +777,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
             _remember();
             _setSlide(c == null ? _slide.copyWith(clearBackground: true) : _slide.copyWith(background: c));
           }, none: _masterSlide != null && !_editingMaster, noneLabel: 'Wie Masterfolie'),
-          if (text || table) ...[
-            const SizedBox(height: 24, child: VerticalDivider()),
+  ];
+
+  List<Widget> _textTools(PptxShape s, {required bool text, required bool table, required PptxRun run}) => [
             if (text && _editing == null) _button('pres-edit-text', 'Text bearbeiten', Icons.edit, () => _startEdit(_selected!)),
             if (_editing != null) ...[
               _button('pres-edit-done', 'Text fertig', Icons.check, _endEdit),
@@ -824,9 +821,10 @@ class _PresEditorPageState extends State<PresEditorPage> {
                 _setShape(_selected!, _slide.shapes[_selected!].copyWith(fill: c, clearFill: c == null));
               }, none: true),
             ],
-          ],
-          if (s != null) ...[
-            const SizedBox(height: 24, child: VerticalDivider()),
+
+  ];
+
+  List<Widget> _objectTools(PptxShape s) => [
             if (!_editingMaster)
               PopupMenuButton<String>(
                 key: const Key('pres-anim'),
@@ -862,215 +860,63 @@ class _PresEditorPageState extends State<PresEditorPage> {
             _button('pres-front', 'Nach vorne', Icons.flip_to_front, () => _toFront(true)),
             _button('pres-back', 'Nach hinten', Icons.flip_to_back, () => _toFront(false)),
             _button('pres-delete', 'Objekt löschen', Icons.delete_outline, _deleteShape),
-          ],
-        ],
-      ),
-    );
+
+  ];
+
+  /// Verteilt Knöpfe auf zwei Zeilen einer Menüband-Gruppe.
+  static RibbonGroup _two(String label, List<Widget> tools) {
+    final half = (tools.length + 1) ~/ 2;
+    return RibbonGroup(label, [tools.sublist(0, half), if (tools.length > half) tools.sublist(half)]);
   }
 
-  Widget _canvas() {
-    return Center(
-      child: AspectRatio(
-        aspectRatio: _width / _height,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final k = box.maxWidth / _width;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    onTap: () {
-                      _endEdit();
-                      setState(() => _selected = null);
-                    },
-                    child: PptxSlideView(deck: _editingMaster ? PptxDeck(width: _width, height: _height, slides: _slides) : _deck, slide: _shownSlide),
-                  ),
-                ),
-                for (var i = 0; i < _slide.shapes.length; i++) _handle(i, k),
-                if (_shape != null && _editing == null) _resizer(_selected!, k),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  /// Die Folie ohne den Text, der gerade im Textfeld steht.
-  PptxSlide get _shownSlide {
-    final i = _editing;
-    if (i == null) return _slide;
-    return _slide.copyWith(shapes: List.of(_slide.shapes)..[i] = _slide.shapes[i].copyWith(paras: const []));
-  }
-
-  /// Unsichtbare Fläche über einem Objekt: antippen wählt, ziehen verschiebt.
-  Widget _handle(int i, double k) {
-    final s = _slide.shapes[i];
-    final active = i == _selected;
-    final empty = s.kind == PptxKind.text && !s.hasText;
-    final canText = s.kind == PptxKind.text || s.kind == PptxKind.shape;
-    if (i == _editing) {
-      return Positioned(
-        key: Key('pres-shape-$i'),
-        left: s.x * k,
-        top: s.y * k,
-        width: (s.w * k).clamp(40, double.infinity),
-        height: (s.h * k).clamp(24, double.infinity),
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(border: Border.all(color: Colors.blue, width: 2)),
-          child: PresTextField(shape: s, controller: _rich!, focus: _textFocus, k: k),
-        ),
+  Widget _toolbar() {
+    final s = _shape;
+    final text = s != null && (s.kind == PptxKind.text || s.kind == PptxKind.shape);
+    final table = s != null && s.kind == PptxKind.table;
+    final run = _firstRun;
+    final chars = text || table ? _textTools(s, text: text, table: table, run: run) : const <Widget>[];
+    final object = s != null ? _objectTools(s) : const <Widget>[];
+    if (!useRibbon(context)) {
+      const gap = SizedBox(height: 24, child: VerticalDivider());
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [..._insertTools, ..._slideTools, if (chars.isNotEmpty) gap, ...chars, if (object.isNotEmpty) gap, ...object]),
       );
     }
-    return Positioned(
-      key: Key('pres-shape-$i'),
-      left: s.x * k,
-      top: s.y * k,
-      width: (s.w * k).clamp(12, double.infinity),
-      height: (s.h * k).clamp(12, double.infinity),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (active && canText) {
-            _startEdit(i);
-          } else if (active && s.table != null && s.link.isEmpty) {
-            unawaited(_editTable(i));
-          } else {
-            _endEdit();
-            setState(() => _selected = i);
-          }
-        },
-        onPanStart: active ? (_) => _remember() : null,
-        onPanUpdate: active
-            ? (d) {
-                final now = _slide.shapes[i];
-                _setShape(i, now.copyWith(x: now.x + d.delta.dx / k, y: now.y + d.delta.dy / k));
-              }
-            : null,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: active
-                ? Border.all(color: Colors.blue, width: 2)
-                : empty
-                ? Border.all(color: const Color(0x66808080))
-                : null,
-          ),
-          child: empty ? const Center(child: Text('Tippen für Text', style: TextStyle(color: Color(0xFF808080), fontSize: 12))) : null,
-        ),
-      ),
-    );
-  }
-
-  Widget _resizer(int i, double k) {
-    final s = _slide.shapes[i];
-    return Positioned(
-      left: (s.x + s.w) * k - 16,
-      top: (s.y + s.h) * k - 16,
-      width: 32,
-      height: 32,
-      child: GestureDetector(
-        key: const Key('pres-resize'),
-        behavior: HitTestBehavior.opaque,
-        onPanStart: (_) => _remember(),
-        onPanUpdate: (d) {
-          final now = _slide.shapes[i];
-          final maxW = (_width - now.x).clamp(20.0, _width), maxH = (_height - now.y).clamp(20.0, _height);
-          var w = (now.w + d.delta.dx / k).clamp(20.0, maxW);
-          var h = (now.h + d.delta.dy / k).clamp(20.0, maxH);
-          // Bilder behalten ihr Seitenverhältnis.
-          if (now.kind == PptxKind.image && now.w > 0) {
-            h = w * now.h / now.w;
-            if (h > maxH) {
-              w = maxH * now.w / now.h;
-              h = maxH;
-            }
-          }
-          final t = now.table;
-          _setShape(i, now.copyWith(w: w, h: h, table: t == null || now.w <= 0 || now.h <= 0 ? null : PresOps.scaleTable(t, w / now.w, h / now.h)));
-        },
-        child: const Icon(Icons.open_in_full, color: Colors.blue, size: 20),
-      ),
-    );
-  }
-
-  Widget _thumb(int i, double width) {
-    final active = i == _page;
-    return SizedBox(
-      width: width,
-      child: Stack(
-        children: [
-          GestureDetector(
-            key: Key('pres-thumb-$i'),
-            onTap: () => _goto(i),
-            child: Container(
-              margin: const EdgeInsets.all(4),
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(border: Border.all(color: active ? Colors.blue : const Color(0x55808080), width: active ? 3 : 1)),
-              child: IgnorePointer(child: PptxSlideView(deck: _deck, slide: _slides[i])),
-            ),
-          ),
-          Positioned(left: 8, bottom: 6, child: Text('${i + 1}', style: const TextStyle(color: Color(0xFF808080), fontSize: 12))),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: PopupMenuButton<String>(
-              key: Key('pres-slide-menu-$i'),
-              tooltip: 'Folie',
-              padding: EdgeInsets.zero,
-              iconSize: 18,
-              onSelected: (a) => _slideAction(i, a),
-              itemBuilder: (_) => _slideItems(i),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _strip(Axis axis) {
-    final add = IconButton(key: const Key('pres-add-slide'), tooltip: 'Neue Folie', icon: const Icon(Icons.add_box_outlined), onPressed: _addSlide);
-    return Flex(
-      direction: axis,
-      children: [
-        Expanded(
-          // Lang drücken und ziehen verschiebt, lang drücken und loslassen öffnet das Menü.
-          child: Listener(
-            onPointerDown: (e) {
-              _pressAt = e.position;
-              _pressMoved = 0;
-            },
-            onPointerMove: (e) {
-              final from = _pressAt;
-              if (from == null) return;
-              final d = (e.position - from).distance;
-              if (d > _pressMoved) _pressMoved = d;
-            },
-            child: ReorderableListView.builder(
-              scrollDirection: axis,
-              buildDefaultDragHandles: false,
-              itemCount: _slides.length,
-              onReorderItem: _moveSlide,
-              onReorderStart: (i) => _dragFrom = i,
-              onReorderEnd: (_) {
-                final i = _dragFrom, at = _pressAt;
-                _dragFrom = null;
-                if (i != null && at != null && _pressMoved < 18) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) unawaited(_slideMenuAt(i, at));
-                  });
-                }
-              },
-              itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                key: ValueKey((identityHashCode(_slides[i]), i)),
-                index: i,
-                child: _thumb(i, 150),
-              ),
-            ),
-          ),
-        ),
-        add,
+    // Was zum ausgewählten Objekt gehört, steht vorn.
+    return Ribbon(
+      id: 'pres',
+      tabs: [
+        RibbonTab('Start', [
+          if (chars.isNotEmpty) _two('Zeichen', chars),
+          if (object.isNotEmpty) _two('Objekt', object),
+          _two('Einfügen', _insertTools),
+          if (_slideTools.isNotEmpty) _two('Folie', _slideTools),
+        ]),
+        RibbonTab('Einfügen', [_two('Einfügen', _insertTools)]),
+        RibbonTab('Entwurf', [_two('Folie', _slideTools)]),
+        RibbonTab('Präsentation', [
+          RibbonGroup('Zeigen', [
+            [
+              ribbonAction(Icons.slideshow, 'Vollbild', () => _present(false)),
+              ribbonAction(Icons.cast, 'Zweiter Bildschirm', () => _present(true)),
+            ],
+          ]),
+        ]),
+        RibbonTab('Datei', [
+          RibbonGroup('Ausgabe', [
+            [
+              ribbonAction(Icons.print_outlined, 'Drucken', () => _export('print')),
+              ribbonAction(Icons.picture_as_pdf_outlined, 'PDF', () => _export('pdf')),
+              ribbonAction(Icons.bookmark_add_outlined, 'Als Vorlage', _saveTemplate),
+            ],
+            [
+              ribbonAction(Icons.share_outlined, '.pptx', () => _export('pptx')),
+              ribbonAction(Icons.share_outlined, '.odp', () => _export('odp')),
+              ribbonAction(Icons.file_open_outlined, 'Folien einfügen', () => _export('import')),
+            ],
+          ]),
+        ]),
       ],
     );
   }

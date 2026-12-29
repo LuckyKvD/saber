@@ -22,6 +22,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:saber/components/open_docs_bar.dart';
+import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -2366,7 +2368,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final cs = Theme.of(context).colorScheme;
     // Tablets (kürzere Seite ≥ 480 dp, z. B. 8"-Tablets): Formatleiste oben statt unten; Rückgängig, Wiederholen
     // und KI bleiben in der Titelleiste.
-    final barOnTop = MediaQuery.sizeOf(context).shortestSide >= 480;
+    final barOnTop = useRibbon(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -2453,7 +2455,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                     return wb.toJsonString();
                   },
                 ),
-                if (barOnTop) _formatBar(cs),
+                if (barOnTop) _ribbon(wb),
+                if (widget.persist) OpenDocsBar(path: widget.path, sheet: true),
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
                 _linkBar(cs),
@@ -2464,6 +2467,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 if (_imageSel != null && _imageSel! < wb.sheets[_si].images.length) _imageBar(cs),
                 if (!barOnTop) _formatBar(cs),
                 _tabs(wb, cs),
+                if (barOnTop) _statusBar(wb, cs),
               ],
             ),
     );
@@ -4248,6 +4252,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   SheetPrintOptions _printOpts = SheetPrintOptions();
+  var _printed = false;
 
   Future<void> _print() async {
     _commit();
@@ -4255,8 +4260,16 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final hasSel = !_single;
     // Bringt das Blatt ein Seitenlayout aus der Datei mit, ist es die Vorgabe.
     final page = wb.sheets[_si].page;
-    final choice = await showPrintDialog(context, initial: page == null ? _printOpts : SheetPrintOptions.fromPage(page, scope: _printOpts.scope), hasSelection: hasSel);
+    final initial = page == null ? _printOpts : SheetPrintOptions.fromPage(page, scope: _printOpts.scope);
+    // Ohne eigene Vorgabe (kein Layout aus der Datei, noch nie gedruckt) wird passend vorgeschlagen.
+    if (page == null ? !_printed : (!page.fit && page.scale == 100)) {
+      final s = SheetPdf.suggest(wb, _si, paper: initial.paper);
+      initial.fit = s.fit;
+      if (page == null) initial.landscape = s.landscape;
+    }
+    final choice = await showPrintDialog(context, initial: initial, hasSelection: hasSel);
     if (choice == null) return;
+    _printed = true;
     if (page == null) _printOpts = choice.options;
     try {
       final bytes = await SheetPdf.build(wb, choice.options, si: _si, selection: hasSel ? _rng : null);
@@ -4772,6 +4785,206 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     );
   }
 
+  /// Menüband für breite Bildschirme; alle Einträge führen dieselben Funktionen wie Leiste und Menü aus.
+  Widget _ribbon(Workbook wb) {
+    final st = _activeStyle;
+    final sh = wb.sheets[_si];
+    Widget m(IconData icon, String label, String value) => ribbonAction(icon, label, () => _onMenu(value), key: Key('rb-$value'));
+    final file = RibbonTab('Datei', [
+      RibbonGroup('Speichern', [
+        [m(Icons.save_as_outlined, 'Speichern unter (Kopie) …', 'saveas')],
+        [m(Icons.print_outlined, 'Drucken / Exportieren …', 'm-out')],
+      ]),
+    ]);
+    final start = RibbonTab('Start', [
+      RibbonGroup('Bearbeiten', [
+        [_tool(Icons.paste, 'Einfügen', _paste), _tool(Icons.copy, 'Kopieren', _copy)],
+        [
+          _tool(Icons.content_cut, 'Ausschneiden', () => _copy(cut: true)),
+          _tool(
+            Icons.format_paint_outlined,
+            _painter == null ? 'Format übertragen: erst Quellzelle wählen, dann tippen' : 'Format auf Auswahl anwenden',
+            _formatPainter,
+            on: _painter != null,
+          ),
+        ],
+      ]),
+      RibbonGroup('Zeichen', [
+        [_fontMenu(), _sizeMenu(), _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor)],
+        [
+          _tool(Icons.format_bold, 'Fett', _toggleBold, on: st.bold),
+          _tool(Icons.format_italic, 'Kursiv', _toggleItalic, on: st.italic),
+          _tool(Icons.format_underlined, st.underline == 2 ? 'Doppelt unterstrichen (nochmal: aus)' : 'Unterstrichen (nochmal: doppelt)', _toggleUnderline, on: st.underline > 0),
+          _tool(Icons.format_strikethrough, 'Durchgestrichen', _toggleStrike, on: st.strike),
+        ],
+      ]),
+      RibbonGroup('Ausrichtung', [
+        [
+          _tool(Icons.format_align_left, 'Linksbündig', () => _setAlign(1), on: st.align == 1),
+          _tool(Icons.format_align_center, 'Zentriert', () => _setAlign(2), on: st.align == 2),
+          _tool(Icons.format_align_right, 'Rechtsbündig', () => _setAlign(3), on: st.align == 3),
+        ],
+        [
+          _tool(Icons.wrap_text, 'Zeilenumbruch in der Zelle', _toggleWrap, on: st.wrap),
+          _tool(Icons.table_rows_outlined, 'Zellen verbinden / Verbindung aufheben', _toggleMerge, on: sh.mergeAt(_ac, _ar) != null),
+        ],
+      ]),
+      RibbonGroup('Zahl', [
+        [_numMenu()],
+        [
+          _tool(Icons.exposure_neg_1, 'Eine Nachkommastelle weniger', () => _decimals(-1)),
+          _tool(Icons.exposure_plus_1, 'Eine Nachkommastelle mehr', () => _decimals(1)),
+        ],
+      ]),
+      RibbonGroup('Format', [
+        [_tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill), _borderMenu()],
+        [_tool(Icons.rule, 'Bedingte Formatierung', _condMenu, on: sh.condRules.isNotEmpty)],
+      ]),
+      RibbonGroup('Objekte', [
+        [_tool(Icons.bar_chart, 'Diagramm einfügen', _insertChart)],
+        [_tool(Icons.add_photo_alternate_outlined, 'Bild einfügen', () => unawaited(_insertImage()))],
+      ]),
+    ]);
+    final insert = RibbonTab('Einfügen', [
+      RibbonGroup('Objekte', [
+        [ribbonAction(Icons.bar_chart, 'Diagramm', _insertChart), ribbonAction(Icons.image_outlined, 'Bild', () => unawaited(_insertImage()))],
+        [m(Icons.pivot_table_chart, 'Pivot-Tabelle …', 'pivot'), m(Icons.link, 'Hyperlink …', 'link'), m(Icons.add_comment_outlined, 'Kommentar …', 'note')],
+      ]),
+    ]);
+    final layout = RibbonTab('Layout', [
+      RibbonGroup('Größe', [
+        [m(Icons.straighten, 'Spaltenbreite / Zeilenhöhe …', 'm-size')],
+        [ribbonAction(Icons.width_normal, 'Optimale Breite', _autoFit), ribbonAction(Icons.height, 'Optimale Höhe', _autoFitRows)],
+      ]),
+      RibbonGroup('Seite', [
+        [m(Icons.print_outlined, 'Drucken …', 'm-out')],
+      ]),
+    ]);
+    final formulas = RibbonTab('Formeln', [
+      RibbonGroup('Formeln', [
+        [m(Icons.fact_check_outlined, 'KI: Auswahl prüfen, Formel …', 'ai'), m(Icons.label_outline, 'Benannte Bereiche …', 'names')],
+        [m(Icons.format_list_numbered, 'Ausfüllen …', 'm-fill')],
+      ]),
+    ]);
+    final data = RibbonTab('Daten', [
+      RibbonGroup('Ordnen', [
+        [m(Icons.sort, 'Sortieren …', 'sort'), m(Icons.filter_alt_outlined, 'Filter ein/aus', 'filter')],
+        [m(Icons.rule_folder_outlined, 'Datenüberprüfung / Dropdown …', 'valid')],
+      ]),
+      RibbonGroup('Bearbeiten', [
+        [m(Icons.content_paste_go, 'Einfügen speziell …', 'pastesp')],
+        [m(Icons.backspace_outlined, 'Löschen …', 'm-clear')],
+      ]),
+    ]);
+    final review = RibbonTab('Überprüfen', [
+      RibbonGroup('Prüfen', [
+        [m(Icons.spellcheck, 'Rechtschreibung prüfen …', 'spell'), m(Icons.auto_awesome, 'KI: Tabelle erstellen …', 'ai-new')],
+        [m(Icons.auto_fix_high, 'KI: Tabelle umarbeiten …', 'ai-rework')],
+      ]),
+      RibbonGroup('Kommentare', [
+        [m(Icons.add_comment_outlined, 'Neu …', 'note'), m(Icons.comment_outlined, 'Alle …', 'notes')],
+        [m(Icons.track_changes, 'Änderungen aufzeichnen', 'track'), m(Icons.rate_review_outlined, 'Änderungen prüfen …', 'changes')],
+      ]),
+      RibbonGroup('Schutz', [
+        [m(Icons.lock_outline, 'Schutz …', 'm-prot')],
+      ]),
+    ]);
+    final view = RibbonTab('Ansicht', [
+      RibbonGroup('Ansicht', [
+        [m(Icons.search, 'Suchen und Ersetzen …', 'find'), m(Icons.zoom_in, 'Zoom …', 'm-zoom')],
+        [m(Icons.view_compact_alt_outlined, 'Fenster fixieren …', 'freeze')],
+      ]),
+    ]);
+    return Ribbon(id: 'sheet', tabs: [start, file, insert, layout, formulas, data, review, view]);
+  }
+
+  Widget _fontMenu() {
+    final st = _activeStyle;
+    return PopupMenuButton<String?>(
+              tooltip: 'Schriftart',
+              icon: const Icon(Icons.font_download_outlined),
+              onSelected: (v) => _setFont(v == '' ? null : v),
+              itemBuilder: (_) => [
+                for (final e in _fontChoices.entries)
+                  CheckedPopupMenuItem<String?>(
+                    value: e.key ?? '',
+                    checked: st.font == e.key,
+                    child: Text(e.value, style: TextStyle(fontFamily: e.key)),
+                  ),
+              ],
+            );
+  }
+
+  Widget _sizeMenu() {
+    final st = _activeStyle;
+    return PopupMenuButton<int>(
+              tooltip: 'Schriftgröße',
+              icon: const Icon(Icons.format_size),
+              onSelected: (v) => _setSize(v == 11 ? null : v.toDouble()),
+              itemBuilder: (_) => [
+                for (final z in _sizeChoices)
+                  CheckedPopupMenuItem<int>(
+                    value: z,
+                    checked: (st.size ?? CellStyle.defaultSize) == z,
+                    child: Text('$z'),
+                  ),
+              ],
+            );
+  }
+
+  Widget _borderMenu() {
+    return PopupMenuButton<String>(
+              tooltip: 'Rahmen',
+              icon: const Icon(Icons.border_all),
+              onSelected: (v) => v == 'color' ? _pickBorderColor() : _setBorder(v),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'all', child: Text('Alle Rahmenlinien')),
+                PopupMenuItem(value: 'outer', child: Text('Außenrahmen')),
+                PopupMenuItem(value: 'thick', child: Text('Dicker Außenrahmen')),
+                PopupMenuItem(value: 'top', child: Text('Oben')),
+                PopupMenuItem(value: 'bottom', child: Text('Unten')),
+                PopupMenuItem(value: 'left', child: Text('Links')),
+                PopupMenuItem(value: 'right', child: Text('Rechts')),
+                PopupMenuItem(value: 'color', child: Text('Rahmenfarbe …')),
+                PopupMenuItem(value: 'none', child: Text('Kein Rahmen')),
+              ],
+            );
+  }
+
+  Widget _numMenu() {
+    return PopupMenuButton<String>(
+              tooltip: 'Zahlenformat',
+              icon: const Icon(Icons.pin_outlined),
+              onSelected: (v) {
+                switch (v) {
+                  case 'g':
+                    _setFmt(null);
+                  case 'i':
+                    _setFmt(const NumFmt(FmtKind.number, decimals: 0, thousands: false));
+                  case 'n':
+                    _setFmt(const NumFmt(FmtKind.number));
+                  case 'c':
+                    _setFmt(const NumFmt(FmtKind.currency));
+                  case 'cx':
+                    _currencyMenu();
+                  case 'p':
+                    _setFmt(const NumFmt(FmtKind.percent, decimals: 0));
+                  case 'd':
+                    _setFmt(const NumFmt(FmtKind.date));
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'g', child: Text('Standard')),
+                PopupMenuItem(value: 'i', child: Text('Ganzzahl (1234)')),
+                PopupMenuItem(value: 'n', child: Text('Zahl (1.234,00)')),
+                PopupMenuItem(value: 'c', child: Text('Währung Euro (1.234,00 €)')),
+                PopupMenuItem(value: 'cx', child: Text('Andere Währung …')),
+                PopupMenuItem(value: 'p', child: Text('Prozent (12%)')),
+                PopupMenuItem(value: 'd', child: Text('Datum (31.12.2026)')),
+              ],
+            );
+  }
+
   Widget _formatBar(ColorScheme cs) {
     final st = _activeStyle;
     return Material(
@@ -4804,48 +5017,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             ),
             _tool(Icons.format_strikethrough, 'Durchgestrichen', _toggleStrike, on: st.strike),
             _tool(Icons.wrap_text, 'Zeilenumbruch in der Zelle', _toggleWrap, on: st.wrap),
-            PopupMenuButton<String?>(
-              tooltip: 'Schriftart',
-              icon: const Icon(Icons.font_download_outlined),
-              onSelected: (v) => _setFont(v == '' ? null : v),
-              itemBuilder: (_) => [
-                for (final e in _fontChoices.entries)
-                  CheckedPopupMenuItem<String?>(
-                    value: e.key ?? '',
-                    checked: st.font == e.key,
-                    child: Text(e.value, style: TextStyle(fontFamily: e.key)),
-                  ),
-              ],
-            ),
-            PopupMenuButton<int>(
-              tooltip: 'Schriftgröße',
-              icon: const Icon(Icons.format_size),
-              onSelected: (v) => _setSize(v == 11 ? null : v.toDouble()),
-              itemBuilder: (_) => [
-                for (final z in _sizeChoices)
-                  CheckedPopupMenuItem<int>(
-                    value: z,
-                    checked: (st.size ?? CellStyle.defaultSize) == z,
-                    child: Text('$z'),
-                  ),
-              ],
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Rahmen',
-              icon: const Icon(Icons.border_all),
-              onSelected: (v) => v == 'color' ? _pickBorderColor() : _setBorder(v),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'all', child: Text('Alle Rahmenlinien')),
-                PopupMenuItem(value: 'outer', child: Text('Außenrahmen')),
-                PopupMenuItem(value: 'thick', child: Text('Dicker Außenrahmen')),
-                PopupMenuItem(value: 'top', child: Text('Oben')),
-                PopupMenuItem(value: 'bottom', child: Text('Unten')),
-                PopupMenuItem(value: 'left', child: Text('Links')),
-                PopupMenuItem(value: 'right', child: Text('Rechts')),
-                PopupMenuItem(value: 'color', child: Text('Rahmenfarbe …')),
-                PopupMenuItem(value: 'none', child: Text('Kein Rahmen')),
-              ],
-            ),
+            _fontMenu(),
+            _sizeMenu(),
+            _borderMenu(),
             _tool(
               Icons.table_rows_outlined,
               'Zellen verbinden / Verbindung aufheben',
@@ -4857,39 +5031,51 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),
             const SizedBox(height: 28, child: VerticalDivider()),
-            PopupMenuButton<String>(
-              tooltip: 'Zahlenformat',
-              icon: const Icon(Icons.pin_outlined),
-              onSelected: (v) {
-                switch (v) {
-                  case 'g':
-                    _setFmt(null);
-                  case 'i':
-                    _setFmt(const NumFmt(FmtKind.number, decimals: 0, thousands: false));
-                  case 'n':
-                    _setFmt(const NumFmt(FmtKind.number));
-                  case 'c':
-                    _setFmt(const NumFmt(FmtKind.currency));
-                  case 'cx':
-                    _currencyMenu();
-                  case 'p':
-                    _setFmt(const NumFmt(FmtKind.percent, decimals: 0));
-                  case 'd':
-                    _setFmt(const NumFmt(FmtKind.date));
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'g', child: Text('Standard')),
-                PopupMenuItem(value: 'i', child: Text('Ganzzahl (1234)')),
-                PopupMenuItem(value: 'n', child: Text('Zahl (1.234,00)')),
-                PopupMenuItem(value: 'c', child: Text('Währung Euro (1.234,00 €)')),
-                PopupMenuItem(value: 'cx', child: Text('Andere Währung …')),
-                PopupMenuItem(value: 'p', child: Text('Prozent (12%)')),
-                PopupMenuItem(value: 'd', child: Text('Datum (31.12.2026)')),
-              ],
-            ),
+            _numMenu(),
             _tool(Icons.exposure_neg_1, 'Eine Nachkommastelle weniger', () => _decimals(-1)),
             _tool(Icons.exposure_plus_1, 'Eine Nachkommastelle mehr', () => _decimals(1)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusBar(Workbook wb, ColorScheme cs) {
+    final r = _rng;
+    var count = 0, numbers = 0;
+    var sum = 0.0;
+    for (final k in wb.sheets[_si].cells.keys) {
+      final c = Sheet.colOf(k), row = Sheet.rowOf(k);
+      if (c < r.c1 || c > r.c2 || row < r.r1 || row > r.r2) continue;
+      if (wb.sheets[_si].cells[k]!.raw.isEmpty) continue;
+      count++;
+      final v = wb.valueAt(_si, c, row);
+      if (v is num) {
+        numbers++;
+        sum += v;
+      }
+    }
+    String de(double v) => formatValue(v, const NumFmt(FmtKind.number));
+    final text = [
+      'Blatt ${_si + 1} von ${wb.sheets.length}',
+      if (!_single && count > 0) 'Anzahl $count',
+      if (!_single && numbers > 0) ...['Summe ${de(sum)}', 'Mittelwert ${de(sum / numbers)}'],
+    ].join('   ·   ');
+    return Material(
+      key: const Key('sheet-status'),
+      color: cs.surfaceContainerHighest,
+      child: SizedBox(
+        height: 28,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+            InkWell(onTap: () => _onMenu('zout'), child: const SizedBox(width: 36, child: Icon(Icons.zoom_out, size: 18))),
+            InkWell(
+              onTap: () => _onMenu('z100'),
+              child: SizedBox(width: 52, child: Text('${(_zoom * 100).round()} %', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
+            ),
+            InkWell(onTap: () => _onMenu('zin'), child: const SizedBox(width: 36, child: Icon(Icons.zoom_in, size: 18))),
           ],
         ),
       ),
