@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/pptx/pres_codec.dart';
+import 'package:saber/data/presentations.dart';
+import 'package:saber/components/folder_list.dart';
 import 'package:saber/components/open_docs_bar.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/ablage/ablage_drop.dart';
@@ -10,8 +13,8 @@ import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 
 /// „Neu …“ aus dem Menüband: legt die Datei in der Ablage an und wechselt dorthin.
-Future<void> newEditorFile(BuildContext context, {required bool sheet, required String path}) async {
-  var name = sheet ? 'Neue Tabelle' : 'Neues Dokument';
+Future<void> newEditorFile(BuildContext context, {required bool sheet, required String path, bool pres = false}) async {
+  var name = pres ? 'Neue Präsentation' : (sheet ? 'Neue Tabelle' : 'Neues Dokument');
   final ok = await showDialog<bool>(
     useRootNavigator: false,
     context: context,
@@ -31,45 +34,36 @@ Future<void> newEditorFile(BuildContext context, {required bool sheet, required 
     ),
   );
   if (ok != true || !context.mounted) return;
-  final folder = OpenDocs.files.where((f) => f.path == path && f.sheet == sheet).firstOrNull?.folder;
+  final folder = OpenDocs.files.where((f) => f.path == path && f.sheet == sheet && f.pres == pres).firstOrNull?.folder;
   try {
     final doc = await AblageDrop.add(
-      sheet ? FederKind.sheet : FederKind.doc,
-      folder ?? (sheet ? 'Tabellen' : 'Dokumente'),
+      pres ? FederKind.pres : (sheet ? FederKind.sheet : FederKind.doc),
+      folder ?? (pres ? Presentations.rootName : (sheet ? 'Tabellen' : 'Dokumente')),
       name,
-      sheet ? Workbook().toJsonString() : FederDoc().toJsonString(),
+      pres ? PresCodec.encode(PresCodec.blank()) : (sheet ? Workbook().toJsonString() : FederDoc().toJsonString()),
     );
     if (!context.mounted) return;
-    switchEditor(context, (c) => openAblageFile(c, doc));
+    switchEditor(context, (c) => openAblageFile(c, doc), cover: true);
   } on Object catch (e) {
     if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Nicht angelegt: $e')));
   }
 }
 
-/// „Öffnen“ aus dem Menüband: Dokumente bzw. Tabellen der Ablage zur Auswahl.
-Future<void> openEditorFile(BuildContext context, {required bool sheet}) async {
+/// „Öffnen“ aus dem Menüband: Dateien derselben Art aus der Ablage zur Auswahl.
+Future<void> openEditorFile(BuildContext context, {required bool sheet, bool pres = false}) async {
   try {
-    final all = await AblageDrop.list(sheet ? FederKind.sheet : FederKind.doc);
+    final all = await AblageDrop.list(pres ? FederKind.pres : (sheet ? FederKind.sheet : FederKind.doc));
     if (!context.mounted) return;
-    final doc = await showDialog<AblageDoc>(
-      useRootNavigator: false,
-      context: context,
-      builder: (x) => SimpleDialog(
-        title: Text(sheet ? 'Tabelle öffnen' : 'Dokument öffnen'),
-        children: [
-          if (all.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Die Ablage enthält noch keine.')),
-          for (final d in all)
-            ListTile(
-              dense: true,
-              title: Text(d.name),
-              subtitle: d.folder.isEmpty ? null : Text(d.folder),
-              onTap: () => Navigator.pop(x, d),
-            ),
-        ],
-      ),
+    final doc = await pickInFolders<AblageDoc>(
+      context,
+      title: pres ? 'Präsentation öffnen' : (sheet ? 'Tabelle öffnen' : 'Dokument öffnen'),
+      items: all,
+      folder: (d) => d.folder,
+      label: AblageDrop.label,
+      icon: (_) => pres ? Icons.slideshow : (sheet ? Icons.table_chart_outlined : Icons.description_outlined),
     );
     if (doc == null || !context.mounted) return;
-    switchEditor(context, (c) => openAblageFile(c, doc));
+    switchEditor(context, (c) => openAblageFile(c, doc), cover: true);
   } on Object catch (e) {
     if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Ablage nicht lesbar: $e')));
   }

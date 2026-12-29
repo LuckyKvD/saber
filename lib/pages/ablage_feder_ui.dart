@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/switch_cover.dart';
 import 'package:go_router/go_router.dart';
 import 'package:saber/data/open_docs.dart';
 import 'package:saber/data/routes.dart';
@@ -82,6 +83,21 @@ Future<void> editAblageDoc(
   AblageDoc d, {
   required Future<void> Function(String pathWithoutExt) openEditor,
 }) async {
+  var opened = false;
+  try {
+    await _editAblageDoc(context, d, openEditor: openEditor, onOpened: () => opened = true);
+  } finally {
+    // Kam kein Editor, darf die Fläche vom Wechsel nicht stehen bleiben.
+    if (!opened) SwitchCover.hide();
+  }
+}
+
+Future<void> _editAblageDoc(
+  BuildContext context,
+  AblageDoc d, {
+  required Future<void> Function(String pathWithoutExt) openEditor,
+  required VoidCallback onOpened,
+}) async {
   const files = FileManagerFederFiles();
   final store = await AblageService.open();
   final edits = await AblageService.edits();
@@ -113,24 +129,31 @@ Future<void> editAblageDoc(
   }
   final path = edit.workPath.substring(0, edit.workPath.length - edit.kind.extension.length);
   EditSessions.open(path);
-  if (edit.kind != FederKind.pres) {
-    OpenDocs.bind(path, id: d.id, folder: d.folder, reopen: (c) => openAblageFile(c, d));
-  }
+  OpenDocs.bind(path, id: d.id, folder: d.folder, reopen: (c) => openAblageFile(c, d));
+  var switches = SwitchCover.switches;
   try {
-    await Future.any([openEditor(path), EditSessions.editorGone(path)]);
+    final editor = openEditor(path);
+    onOpened();
+    switches = SwitchCover.switches;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => SwitchCover.hide())
+      ..ensureVisualUpdate();
+    await Future.any([editor, EditSessions.editorGone(path)]);
   } finally {
     EditSessions.close(path);
   }
+  // Wechsel auf eine andere Datei: still speichern, nur Probleme melden.
+  final silent = SwitchCover.switches != switches;
   final done = Completer<void>();
   _saving[edit.docId] = done.future;
-  if (context.mounted) {
+  if (context.mounted && !silent) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(minutes: 2), content: Text('„${AblageRef.title(edit.name)}“ wird gespeichert …')));
   }
   final clock = Stopwatch()..start();
   try {
     // Erst wenn der Editor wirklich zu und fertig gespeichert ist.
     await EditSessions.closed(path);
-    await finishAblageEdit(context, edit, took: clock);
+    await finishAblageEdit(context, edit, took: clock, silent: silent);
   } finally {
     _saving.remove(edit.docId);
     done.complete();
@@ -192,15 +215,17 @@ Future<void> openFederEditor(BuildContext context, String name, String path) asy
 }
 
 /// Schließt eine Bearbeitung ab und meldet das Ergebnis.
-Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet = false, Stopwatch? took}) async {
+/// [silent]: keine Meldung, wenn alles geklappt hat; Probleme werden weiter gezeigt.
+Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet = false, bool silent = false, Stopwatch? took}) async {
   try {
     final store = await AblageService.open();
     final edits = await AblageService.edits();
     // Den aktuellen Stand liest finishEdit selbst; ein zweites Einlesen hier wäre doppelte Arbeit.
     final r = await AblageFeder.finishEdit(store, edit, const FileManagerFederFiles(), edits, const []);
-    if (context.mounted && !quiet) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (context.mounted && !quiet && !silent) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (const {EditOutcome.saved, EditOutcome.savedAsCopy, EditOutcome.savedAsNew}.contains(r.outcome)) AblageAuto.requestSoon();
     if (!context.mounted || quiet && r.outcome == EditOutcome.unchanged) return;
+    if (silent && (r.outcome == EditOutcome.saved || r.outcome == EditOutcome.unchanged)) return;
     switch (r.outcome) {
       case EditOutcome.alreadyDone:
         break;

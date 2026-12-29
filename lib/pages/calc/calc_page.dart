@@ -1,3 +1,4 @@
+import 'package:saber/components/folder_list.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
@@ -266,14 +267,13 @@ class _CalcPageState extends State<CalcPage> {
       _snack(kind == FederKind.sheet ? 'Im Ordner „Tippstreifen“ liegt noch keine Tabelle.' : 'Im Ordner „Tippstreifen“ liegt noch kein Dokument.');
       return null;
     }
-    return showDialog<AblageDoc>(useRootNavigator: false, 
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(kind == FederKind.sheet ? 'Tabelle wählen' : 'Dokument wählen'),
-        children: [
-          for (final d in docs) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, d), child: Text(AblageDrop.label(d))),
-        ],
-      ),
+    const root = AblageFolders.tapes;
+    return pickInFolders<AblageDoc>(
+      context,
+      title: kind == FederKind.sheet ? 'Tabelle wählen' : 'Dokument wählen',
+      items: docs,
+      folder: (d) => d.folder == root ? '' : d.folder.substring(root.length + 1),
+      label: AblageDrop.label,
     );
   }
 

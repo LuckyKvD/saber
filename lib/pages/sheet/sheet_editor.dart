@@ -24,7 +24,7 @@ import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:saber/components/open_docs_bar.dart';
 import 'package:saber/components/file_actions.dart';
-import 'package:saber/components/scroll_rail.dart';
+import 'package:saber/components/zoom_slider.dart';
 import 'package:saber/data/open_docs.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -2469,25 +2469,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 _noteBar(cs),
                 _suggestBar(cs),
                 Expanded(
-                  child: !barOnTop
-                      ? _mirror.area(_grid(wb, cs))
-                      : Column(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(child: _mirror.area(_grid(wb, cs))),
-                                  ScrollRail(key: const Key('sheet-rail-v'), controller: _vc, axis: Axis.vertical),
-                                ],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.only(right: ScrollRail.size),
-                              child: ScrollRail(key: const Key('sheet-rail-h'), controller: _hc, axis: Axis.horizontal),
-                            ),
-                          ],
-                        ),
+                  child: _mirror.area(_grid(wb, cs)),
                 ),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
                 if (_imageSel != null && _imageSel! < wb.sheets[_si].images.length) _imageBar(cs),
@@ -5156,16 +5138,22 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           children: [
             const SizedBox(width: 12),
             Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
-            InkWell(onTap: () => _onMenu('zout'), child: const SizedBox(width: 36, child: Icon(Icons.zoom_out, size: 18))),
-            InkWell(
-              onTap: () => _onMenu('z100'),
-              child: SizedBox(width: 52, child: Text('${(_zoom * 100).round()} %', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-            ),
-            InkWell(onTap: () => _onMenu('zin'), child: const SizedBox(width: 36, child: Icon(Icons.zoom_in, size: 18))),
+            ZoomSlider(value: _zoom, min: 0.5, max: 3, onChanged: _setZoom),
           ],
         ),
       ),
     );
+  }
+
+  /// Vergrößert mit dem Schieber; die linke obere Zelle bleibt stehen.
+  void _setZoom(double z) {
+    final ratio = z / _zoom;
+    final x = _hc.hasClients ? _hc.offset : 0.0, y = _vc.hasClients ? _vc.offset : 0.0;
+    setState(() => _zoom = z);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_hc.hasClients) _hc.jumpTo((x * ratio).clamp(0.0, _hc.position.maxScrollExtent));
+      if (_vc.hasClients) _vc.jumpTo((y * ratio).clamp(0.0, _vc.position.maxScrollExtent));
+    });
   }
 
   Widget _tabs(Workbook wb, ColorScheme cs) {

@@ -8,7 +8,10 @@ import 'package:saber/data/sheet/sheet_model.dart';
 
 /// Verweis eines Folienobjekts auf ein Feder-Dokument oder eine -Tabelle.
 class PresLink {
-  const PresLink({required this.sheet, required this.source, required this.name, this.tab = '', this.range = '', this.parts = const []});
+  const PresLink({required this.sheet, required this.source, required this.name, this.tab = '', this.range = '', this.parts = const [], this.folder = ''});
+
+  /// Ordner der Quelle, nur für die Auswahl (wird nicht gespeichert).
+  final String folder;
 
   /// Tabelle statt Dokument.
   final bool sheet;

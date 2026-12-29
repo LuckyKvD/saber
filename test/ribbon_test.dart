@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/folder_list.dart';
+import 'package:saber/components/zoom_slider.dart';
 import 'package:saber/components/open_docs_bar.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
@@ -88,5 +90,60 @@ void main() {
     final long = find.byKey(const Key('open-doc-Ein sehr langer Name, der sonst die ganze Zeile belegen würde und noch mehr'));
     expect(tester.getSize(long).width, lessThanOrEqualTo(200));
     OpenDocs.clear();
+  });
+
+  test('Ordneransicht: erst Ordner, darin die Dateien', () {
+    const items = ['', 'Berichte', 'Berichte/2026', 'Berichte/2026', 'Archiv'];
+    final top = folderLevel(items, (s) => s, '');
+    expect(top.folders, ['Archiv', 'Berichte']);
+    expect(top.files, ['']);
+    final sub = folderLevel(items, (s) => s, 'Berichte');
+    expect(sub.folders, ['Berichte/2026']);
+    expect(sub.files, ['Berichte']);
+  });
+
+  testWidgets('Auswahl geht durch die Ordner und findet über die Suche', (tester) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FolderList<String>(
+            items: const ['Berichte/Alpha', 'Beta'],
+            folder: (s) => s.contains('/') ? s.substring(0, s.lastIndexOf('/')) : '',
+            label: (s) => s.split('/').last,
+            onPick: (s) => picked = s,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Alpha'), findsNothing);
+    await tester.tap(find.byKey(const Key('folder-Berichte')));
+    await tester.pump();
+    await tester.tap(find.text('Alpha'));
+    expect(picked, 'Berichte/Alpha');
+    await tester.tap(find.byKey(const Key('folder-up')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('folder-search')), 'alp');
+    await tester.pump();
+    expect(find.text('Alpha'), findsOneWidget);
+  });
+
+  testWidgets('Zoom-Schieber: Schritte, Grenzen und 100 %', (tester) async {
+    var zoom = 1.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(builder: (context, set) => ZoomSlider(value: zoom, min: 0.5, max: 1.15, onChanged: (z) => set(() => zoom = z))),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('zoom-in')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('zoom-in')));
+    await tester.pump();
+    expect(zoom, 1.15);
+    expect(find.text('115 %'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('zoom-reset')));
+    expect(zoom, 1.0);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/folder_list.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
@@ -114,23 +115,13 @@ Future<({AblageDoc? doc, bool fresh})?> _askTarget(BuildContext context, FederKi
   final all = await AblageRef.list(kind);
   if (!context.mounted) return null;
   final title = kind == FederKind.doc ? 'In welches Dokument?' : 'In welche Tabelle?';
-  return showModalBottomSheet<({AblageDoc? doc, bool fresh})>(
-    useRootNavigator: false,
-    context: context,
-    isScrollControlled: true,
-    builder: (x) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(x).height * 0.8),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(title: Text(title)),
-            ListTile(key: const Key('use-new'), leading: const Icon(Icons.add), title: Text(kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle'), onTap: () => Navigator.pop(x, (doc: null, fresh: true))),
-            for (final d in all) ListTile(title: Text(AblageRef.title(d.name)), subtitle: d.folder.isEmpty ? null : Text(d.folder), onTap: () => Navigator.pop(x, (doc: d, fresh: false))),
-          ],
-        ),
-      ),
-    ),
+  return pickInFolders<({AblageDoc? doc, bool fresh})>(
+    context,
+    title: title,
+    items: [for (final d in all) (doc: d, fresh: false)],
+    folder: (e) => e.doc?.folder ?? '',
+    label: (e) => AblageRef.title(e.doc?.name ?? ''),
+    first: (key: const Key('use-new'), label: kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle', icon: Icons.add, value: (doc: null, fresh: true)),
   );
 }
 

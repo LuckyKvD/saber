@@ -1276,4 +1276,18 @@ void moreFunctionTests() {
     // Hin und zurück ergibt wieder das Original.
     expect(formulaText(swapTextFormatSeparators(n), english: true), 'TEXT(1234.5,"#,##0.00")');
   });
+
+  test('Einpassen zählt nur Sichtbares, nicht leere weiße Zellen', () {
+    final w = Workbook();
+    w.setRaw(0, 1, 1, 'Titel');
+    w.setRaw(0, 3, 4, '12');
+    // Unsichtbar: weiß gefüllt und eine Formel ohne Ergebnis.
+    w.setStyle(0, 9, 60, const CellStyle(fill: 0xFFFFFFFF));
+    w.setRaw(0, 0, 80, '=""');
+    expect(SheetPdf.visibleBounds(w, 0), (c1: 1, r1: 1, c2: 3, r2: 4));
+    // Eine gelbe Zelle sieht man.
+    w.setStyle(0, 5, 6, const CellStyle(fill: 0xFFFFFF00));
+    expect(SheetPdf.visibleBounds(w, 0), (c1: 1, r1: 1, c2: 5, r2: 6));
+    expect(SheetPdf.visibleBounds(Workbook(), 0), isNull);
+  });
 }

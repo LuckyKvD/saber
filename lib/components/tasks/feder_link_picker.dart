@@ -1,3 +1,5 @@
+import 'package:saber/components/folder_list.dart';
+import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -25,6 +27,15 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
   List<FederLink>? _all;
   FederLinkKind? _kind;
   var _query = '';
+  final _folders = <String, String>{};
+
+  /// Ablage: Ordner der Datei; sonst der Ordner aus dem Pfad.
+  String _folderOf(FederLink l) {
+    final ablage = _folders[l.path];
+    if (ablage != null) return ablage;
+    final cut = l.path.lastIndexOf('/');
+    return cut > 0 ? l.path.substring(1, cut) : '';
+  }
   final _page = TextEditingController();
 
   @override
@@ -39,6 +50,12 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     super.dispose();
   }
 
+  FederLink _ablage(AblageDoc d) {
+    final ref = AblageRef.of(d);
+    _folders[ref] = d.folder;
+    return FederLink(ref);
+  }
+
   Future<void> _load() async {
     final notes = <String>[];
     try {
@@ -47,7 +64,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     final all = <FederLink>[
       for (final p in notes)
         if (!Documents.isDocPath(p) && !p.startsWith('${Sheets.root}/') && !Attachments.isAttachmentPath(p)) FederLink(p),
-      for (final d in [...await AblageRef.list(FederKind.doc), ...await AblageRef.list(FederKind.sheet)]) FederLink(AblageRef.of(d)),
+      for (final d in [...await AblageRef.list(FederKind.doc), ...await AblageRef.list(FederKind.sheet)]) _ablage(d),
     ]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     if (mounted) setState(() => _all = all);
   }
@@ -70,10 +87,9 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _query.toLowerCase();
     final shown = [
       for (final l in _all ?? const <FederLink>[])
-        if ((_kind == null || l.kind == _kind) && (q.isEmpty || (AblageRef.isRef(l.path) ? l.label : l.path).toLowerCase().contains(q))) l,
+        if (_kind == null || l.kind == _kind) l,
     ];
     return AlertDialog(
       title: const Text('Mit Feder-Inhalt verknüpfen'),
@@ -108,23 +124,17 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
             Expanded(
               child: _all == null
                   ? const Center(child: CircularProgressIndicator())
-                  : shown.isEmpty
-                  ? const Center(child: Text('Nichts gefunden.'))
-                  : ListView.builder(
-                      itemCount: shown.length,
-                      itemBuilder: (c, i) {
-                        final l = shown[i];
-                        return ListTile(
-                          dense: true,
-                          leading: Icon(_icon(l.kind)),
-                          title: Text(l.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(AblageRef.isRef(l.path) ? 'Ablage' : l.path, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          onTap: () {
-                            final page = int.tryParse(_page.text.trim());
-                            final withPage = (l.kind == FederLinkKind.note || l.kind == FederLinkKind.diary) && page != null && page >= 1;
-                            Navigator.of(context).pop(withPage ? FederLink(l.path, page: page - 1) : l);
-                          },
-                        );
+                  : FolderList<FederLink>(
+                      // Die Suche steht oben im Dialog und geht durch alle Ordner.
+                      query: _query,
+                      items: shown,
+                      folder: _folderOf,
+                      label: (l) => l.label,
+                      icon: (l) => _icon(l.kind),
+                      onPick: (l) {
+                        final page = int.tryParse(_page.text.trim());
+                        final withPage = (l.kind == FederLinkKind.note || l.kind == FederLinkKind.diary) && page != null && page >= 1;
+                        Navigator.of(context).pop(withPage ? FederLink(l.path, page: page - 1) : l);
                       },
                     ),
             ),

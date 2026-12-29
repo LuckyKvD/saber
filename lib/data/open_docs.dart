@@ -5,9 +5,12 @@ import 'package:flutter/widgets.dart' show BuildContext;
 /// Ein Reiter. Dateien der Ablage werden über ihre Kennung geführt: Die Arbeitskopie verschwindet
 /// nach dem Zurückschreiben, deshalb merkt sich der Reiter, wie er die Datei neu öffnet.
 class OpenDoc {
-  const OpenDoc({required this.sheet, required this.path, required this.id, this.folder, this.reopen});
+  const OpenDoc({required this.sheet, required this.path, required this.id, this.folder, this.reopen, this.pres = false});
 
   final bool sheet;
+
+  /// Präsentation (dann ist [sheet] falsch).
+  final bool pres;
 
   /// Pfad ohne Endung, unter dem der Editor gerade arbeitet.
   final String path;
@@ -18,7 +21,7 @@ class OpenDoc {
   String get title => path.split('/').last;
 }
 
-/// Die in dieser Sitzung geöffneten Dokumente und Tabellen (für die Reiter im Editor).
+/// Die in dieser Sitzung geöffneten Dokumente, Tabellen und Präsentationen (für die Reiter im Editor).
 /// Nur im Speicher: Nach einem Neustart ist die Liste leer.
 abstract class OpenDocs {
   static const max = 8;
@@ -29,10 +32,10 @@ abstract class OpenDocs {
   static void bind(String path, {required String id, String? folder, required Future<void> Function(BuildContext) reopen}) =>
       _pending[path] = (id: id, folder: folder, reopen: reopen);
 
-  static OpenDoc add(String path, {required bool sheet}) {
+  static OpenDoc add(String path, {required bool sheet, bool pres = false}) {
     final b = _pending[path];
-    final f = OpenDoc(sheet: sheet, path: path, id: b?.id ?? path, folder: b?.folder, reopen: b?.reopen);
-    final i = files.indexWhere((x) => x.id == f.id && x.sheet == sheet);
+    final f = OpenDoc(sheet: sheet, pres: pres, path: path, id: b?.id ?? path, folder: b?.folder, reopen: b?.reopen);
+    final i = files.indexWhere((x) => x.id == f.id && x.sheet == sheet && x.pres == pres);
     if (i >= 0) {
       files[i] = f;
     } else {
@@ -43,8 +46,8 @@ abstract class OpenDocs {
   }
 
   /// Schließt einen Reiter und liefert den Nachbarn, auf den gewechselt werden kann.
-  static OpenDoc? remove(String id, {required bool sheet}) {
-    final i = files.indexWhere((f) => f.id == id && f.sheet == sheet);
+  static OpenDoc? remove(String id, {required bool sheet, bool pres = false}) {
+    final i = files.indexWhere((f) => f.id == id && f.sheet == sheet && f.pres == pres);
     if (i < 0) return null;
     files.removeAt(i);
     return files.isEmpty ? null : files[i < files.length ? i : files.length - 1];

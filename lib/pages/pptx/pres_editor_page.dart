@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/file_actions.dart';
+import 'package:saber/components/open_docs_bar.dart';
+import 'package:saber/data/open_docs.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
@@ -916,6 +919,12 @@ class _PresEditorPageState extends State<PresEditorPage> {
           ]),
         ]),
         RibbonTab('Datei', [
+          if (slimEditor(context))
+            RibbonGroup('Datei', const [], big: [
+              ribbonBig(Icons.note_add_outlined, 'Neu …', () => unawaited(newEditorFile(context, sheet: false, pres: true, path: widget.path)), key: const Key('rb-new')),
+              ribbonBig(Icons.folder_open_outlined, 'Öffnen', () => unawaited(openEditorFile(context, sheet: false, pres: true)), key: const Key('rb-open')),
+              ribbonBig(Icons.close, 'Schließen', _closeSelf, key: const Key('rb-close')),
+            ]),
           RibbonGroup('Ausgabe', [
             [
               ribbonAction(Icons.print_outlined, 'Drucken', () => _export('print')),
@@ -931,6 +940,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
         ]),
       ],
     );
+  }
+
+  void _closeSelf() {
+    final f = OpenDocs.files.where((f) => f.path == widget.path && f.pres).firstOrNull;
+    if (f != null) closeTab(context, f, current: true);
   }
 
   Widget _canvas() {
@@ -1157,6 +1171,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
             ),
           ),
         _toolbar(),
+        if (slimEditor(context)) OpenDocsBar(path: widget.path, sheet: false, pres: true),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,

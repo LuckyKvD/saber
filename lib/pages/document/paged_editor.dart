@@ -1,6 +1,5 @@
 import 'package:saber/pages/document/shape_dialog.dart';
-import 'package:saber/components/ribbon.dart';
-import 'package:saber/components/scroll_rail.dart';
+import 'package:saber/pages/document/doc_ruler.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -45,7 +44,19 @@ class PagedEditor extends StatefulWidget {
     this.onIndexMark,
     this.onComment,
     this.onCommentTap,
+    this.zoom,
+    this.rulers = false,
+    this.onRulerTap,
   });
+
+  /// Vergrößerung, gemeinsam mit dem Schieber unter dem Dokument.
+  final ValueNotifier<double>? zoom;
+
+  /// Lineale oben und links.
+  final bool rulers;
+
+  /// Antippen eines Lineals (Seite einrichten).
+  final VoidCallback? onRulerTap;
 
   /// Langer Druck → Auswahlleiste: „Inhaltsverzeichnis“ (erstellen oder aktualisieren). Nur im Haupttext.
   final VoidCallback? onToc;
@@ -129,6 +140,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void initState() {
     super.initState();
     c.addListener(_onController);
+    _zoom = widget.zoom?.value ?? 1.0;
+    widget.zoom?.addListener(_onZoom);
     widget.ink?.addListener(_onInk);
     widget.ink?.offsetAt = (page, pt) => _layout?.offsetAtPoint(page, pt) ?? -1;
     _focus.addListener(_onFocus);
@@ -165,6 +178,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _stopCell(rebuild: false);
     _blink?.cancel();
     ImageStore.changes.removeListener(_onImageLoaded);
+    widget.zoom?.removeListener(_onZoom);
     c.removeListener(_onController);
     _closeConnection();
     _focus.removeListener(_onFocus);
@@ -2045,16 +2059,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       final d = (pts[0] - pts[1]).distance;
       final newZoom = (_zoomStart! * d / _pinchStart!).clamp(0.6, 4.0);
       if ((newZoom - _zoom).abs() > 0.005) {
-        final ratio = newZoom / _zoom;
-        final off = _scroll.hasClients ? _scroll.offset : 0.0;
-        setState(() => _zoom = newZoom);
-        if (_scroll.hasClients) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_scroll.hasClients) {
-              _scroll.jumpTo((off * ratio).clamp(0.0, _scroll.position.maxScrollExtent));
-            }
-          });
-        }
+        _applyZoom(newZoom);
+        widget.zoom?.value = newZoom;
       }
     }
   }
@@ -2074,7 +2080,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final l = _layout;
     if (l == null) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
-    final rails = useRibbon(context);
     final view = Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
@@ -2142,25 +2147,80 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         },
       ),
     );
-    if (!rails) return view;
-    // Schieber rechts (auf und ab) und unten (seitwärts beim Vergrößern).
+    if (!widget.rulers) return view;
     return Column(
       children: [
+        SizedBox(
+          height: DocRulerPainter.size,
+          child: Row(
+            children: [
+              Container(width: DocRulerPainter.size, color: cs.surfaceContainerHigh),
+              Expanded(child: _ruler(Axis.horizontal, cs)),
+            ],
+          ),
+        ),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SizedBox(width: DocRulerPainter.size, child: _ruler(Axis.vertical, cs)),
               Expanded(child: view),
-              ScrollRail(key: const Key('doc-rail-v'), controller: _scroll, axis: Axis.vertical),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(right: ScrollRail.size),
-          child: ScrollRail(key: const Key('doc-rail-h'), controller: _hScroll, axis: Axis.horizontal),
-        ),
       ],
     );
+  }
+
+  Widget _ruler(Axis axis, ColorScheme cs) => GestureDetector(
+    key: Key(axis == Axis.horizontal ? 'doc-ruler-h' : 'doc-ruler-v'),
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.onRulerTap,
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: DocRulerPainter(axis: axis, geometry: _rulerGeometry, colors: cs, repaint: Listenable.merge([_repaint, _scroll, _hScroll])),
+    ),
+  );
+
+  RulerGeometry? _rulerGeometry() {
+    final l = _layout;
+    if (l == null) return null;
+    final w = _sheetW;
+    final contentW = math.max(_viewW, w + 16);
+    final dx = _hScroll.hasClients ? _hScroll.offset : 0.0, dy = _scroll.hasClients ? _scroll.offset : 0.0;
+    final h = _pageH, extent = _pageExtent;
+    final doc = widget.doc;
+    return (
+      left: (contentW - w) / 2 - dx,
+      width: w,
+      height: h,
+      tops: [
+        for (var i = 0; i < l.pages.length; i++)
+          if (8 + i * extent - dy < _viewH && 8 + i * extent - dy + h > 0) 8 + i * extent - dy,
+      ],
+      cm: DocLayout.ptPerCm * w / doc.pageW,
+      marginLeft: doc.margins.left,
+      marginRight: doc.margins.right,
+      marginTop: doc.margins.top,
+      marginBottom: doc.margins.bottom,
+    );
+  }
+
+  /// Neue Vergrößerung; die Stelle oben im Bild bleibt stehen.
+  void _applyZoom(double zoom) {
+    final ratio = zoom / _zoom;
+    final off = _scroll.hasClients ? _scroll.offset : 0.0;
+    setState(() => _zoom = zoom);
+    if (_scroll.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo((off * ratio).clamp(0.0, _scroll.position.maxScrollExtent));
+      });
+    }
+  }
+
+  void _onZoom() {
+    final z = widget.zoom!.value;
+    if ((z - _zoom).abs() > 0.001) _applyZoom(z);
   }
 
   Widget _page(DocLayout l, int i, double w) {

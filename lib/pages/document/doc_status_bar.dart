@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/zoom_slider.dart';
 
 /// Statuszeile unter dem Dokument: Seite der Schreibmarke, Wörter und Zeichen.
 /// Gezählt wird mit kurzer Verzögerung, damit Tippen flüssig bleibt.
 class DocStatusBar extends StatefulWidget {
-  const DocStatusBar({super.key, required this.controller, required this.pages, required this.words, this.state = ''});
+  const DocStatusBar({super.key, required this.controller, required this.pages, required this.words, this.state = '', this.zoom});
+
+  /// Vergrößerung; mit ihr erscheint rechts ein Schieber.
+  final ValueNotifier<double>? zoom;
 
   /// Speicherstand (steht rechts, weil es im Menüband keine Titelzeile gibt).
   final String state;
@@ -74,6 +78,11 @@ class _DocStatusBarState extends State<DocStatusBar> {
         children: [
           Expanded(child: Text(_text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
           Text(widget.state, style: const TextStyle(fontSize: 12)),
+          if (widget.zoom case final zoom?)
+            ValueListenableBuilder<double>(
+              valueListenable: zoom,
+              builder: (context, v, _) => ZoomSlider(value: v, min: 0.6, max: 4, onChanged: (z) => zoom.value = z),
+            ),
         ],
       ),
     ),

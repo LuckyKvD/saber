@@ -1,3 +1,4 @@
+import 'package:saber/components/folder_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/documents.dart';
@@ -51,15 +52,7 @@ Future<void> insertFromSheet(BuildContext context, QuillController c, FederDoc d
   final sources = await const AppPresSources().list(sheet: true);
   if (!context.mounted) return;
   if (sources.isEmpty) return say('In der Ablage gibt es noch keine Tabelle.');
-  final picked = await showDialog<PresLink>(useRootNavigator: false, 
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      title: const Text('Tabelle wählen'),
-      children: [
-        for (final l in sources) SimpleDialogOption(onPressed: () => Navigator.of(ctx).pop(l), child: Text(l.name)),
-      ],
-    ),
-  );
+  final picked = await pickInFolders<PresLink>(context, title: 'Tabelle wählen', items: sources, folder: (l) => l.folder, label: (l) => l.name);
   if (picked == null || !context.mounted) return;
   final Workbook? wb;
   try {

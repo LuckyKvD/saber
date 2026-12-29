@@ -64,6 +64,10 @@ class DocumentEditorPage extends StatefulWidget {
 
 class _DocumentEditorPageState extends State<DocumentEditorPage> {
   final _mirror = ScreenMirror();
+  final _zoom = ValueNotifier<double>(1);
+
+  /// Lineale an oder aus; gilt bis zum nächsten Start der App.
+  static var rulers = true;
 
   static const a4WidthPt = 595.28;
   static const ptPerCm = 28.3465;
@@ -190,6 +194,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   @override
   void dispose() {
     _mirror.dispose();
+    _zoom.dispose();
     _linkTimer?.cancel();
     _timer?.cancel();
     _changes?.cancel();
@@ -1187,6 +1192,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                     pages: () => _pageOf(c),
                     words: () => countWords(c.document.toDelta().toJson()),
                     state: _dirty || _saving ? 'Speichert …' : 'Gespeichert',
+                    zoom: useRibbon(context) ? _zoom : null,
                   ),
               ],
             )),
@@ -1276,7 +1282,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         RibbonTab('Ansicht', [
           RibbonGroup('Ansicht', [
             [m(Icons.search, 'Suchen und Ersetzen …', 'find')],
-          ]),
+          ], big: [ribbonBig(Icons.straighten, rulers ? 'Lineal aus' : 'Lineal an', () => setState(() => rulers = !rulers), key: const Key('rb-ruler'))]),
         ]),
       ],
     );
@@ -1293,6 +1299,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       controller: c,
       doc: _doc,
       revision: _rev,
+      zoom: _zoom,
+      rulers: rulers && useRibbon(context),
+      onRulerTap: () => unawaited(_pageSetup()),
       onDocChanged: _markDirty,
       cellController: _cellCtl,
       ink: _ink,

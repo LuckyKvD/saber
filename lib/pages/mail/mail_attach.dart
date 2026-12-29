@@ -6,9 +6,11 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/folder_list.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
+import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/pages/ablage_use_ui.dart';
 import 'package:saber/data/doc_export.dart';
@@ -70,7 +72,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
             if (d.deleted == 0 && !d.conflictCopy) d,
         ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         if (!context.mounted) return null;
-        final d = await _pickFromList<AblageDoc>(context, 'Datei aus der Ablage', docs, (d) => d.name, (d) => d.folder);
+        final d = await pickInFolders<AblageDoc>(context, title: 'Datei aus der Ablage', items: [for (final d in docs) if (!AblageBrowse.isMarker(d)) d], folder: (d) => d.folder, label: (d) => d.name);
         if (d == null) return null;
         if (!scan.isLocal(d)) await AblageService.fetchContent(d);
         final bytes = await store.readAll(d);
@@ -117,7 +119,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         final lib = PdfLibrary.instance;
         await lib.load();
         if (!context.mounted) return null;
-        final b = await _pickFromList<PdfBook>(context, 'PDF wählen', lib.sorted(lib.pdfBooks), (b) => b.title, (b) => b.folder);
+        final b = await pickInFolders<PdfBook>(context, title: 'PDF wählen', items: lib.sorted(lib.pdfBooks), folder: (b) => b.folder, label: (b) => b.title, icon: (_) => Icons.picture_as_pdf_outlined);
         if (b == null) return null;
         return (attachments: [ComposeAttachment(b.fileName, await PdfLabNative.read(b.uri), mime: 'application/pdf')], insertText: null);
       case 'news':
@@ -160,9 +162,10 @@ Future<bool?> _askFormat(BuildContext context, String first, String second) => s
 );
 
 Future<String?> _pickAblageRef(BuildContext context, String title, FederKind kind) async {
-  final refs = [for (final d in await AblageRef.list(kind)) AblageRef.of(d)];
+  final docs = await AblageRef.list(kind);
   if (!context.mounted) return null;
-  return _pickFromList<String>(context, title, refs, AblageRef.title, (_) => '');
+  final d = await pickInFolders<AblageDoc>(context, title: title, items: docs, folder: (d) => d.folder, label: (d) => AblageRef.title(d.name));
+  return d == null ? null : AblageRef.of(d);
 }
 
 Future<String> _readRef(String ref) async => await AblageRef.read(ref) ?? (throw const FormatException('Die Datei liegt nur in der Cloud. Bitte zuerst in der Ablage laden.'));
@@ -172,7 +175,8 @@ Future<String?> _pickFederFile(BuildContext context, String title, String ext) a
   final all = await FileManager.getAllFiles(includeExtensions: true);
   final paths = [for (final p in all) if (p.endsWith(ext)) p.substring(0, p.length - ext.length)]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   if (!context.mounted) return null;
-  return _pickFromList<String>(context, title, paths, _base, (p) => p.contains('/') ? p.substring(0, p.lastIndexOf('/')) : '');
+  // Pfade beginnen mit „/“; der Ordner ist alles dazwischen.
+  return pickInFolders<String>(context, title: title, items: paths, folder: (p) => p.lastIndexOf('/') > 0 ? p.substring(1, p.lastIndexOf('/')) : '', label: _base);
 }
 
 /// Auswahlliste mit Suche.

@@ -2811,10 +2811,13 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.
 - Bilder in Präsentationen werden beim Einfügen wie in Dokumenten verkleinert (höchstens 1920 px).
 
-## Editoren auf Tablets: schmales Menüband, feste Reiter, Schieber
+## Editoren auf Tablets: schmales Menüband, feste Reiter, Zoom-Schieber
 
 - **Ohne Titelzeile:** Ab 480 dp kürzerer Seite entfällt die alte Titelzeile in Dokument, Tabelle und Präsentation; zurück geht es über „Office“ in der oberen Leiste oder die Zurück-Geste. Ist die obere Leiste abgeschaltet, bleibt die Titelzeile.
 - **Menüband:** Reiterzeile 30, Band 66 hoch; große Knöpfe mit Beschriftung darunter, kleine in zwei Zeilen. Rückgängig, Wiederholen, Suchen und zweiter Bildschirm stehen rechts neben den Reitern.
 - **Datei:** Neu …, Öffnen, Schließen (Ablage). Tabellen zeigen Schriftart, Größe und Zahlenformat als Auswahlfelder.
-- **Reiter offener Dateien:** ab der ersten Datei sichtbar, höchstens 200 breit. Ein Wechsel schließt den Editor (speichert und schreibt in die Ablage zurück) und öffnet die andere Datei neu.
-- **Schieber:** rechts und unten in Tabelle und Dokument.
+- **Reiter offener Dateien:** ab der ersten Datei sichtbar, höchstens 200 breit. Ein Wechsel schließt den Editor und öffnet die andere Datei; währenddessen steht eine leere Fläche statt der Übersicht, gespeichert wird still (Meldung nur bei Problemen). Gilt auch für Präsentationen, die auch Neu …, Öffnen und Schließen haben.
+- **Zoom:** Schieber in der Statuszeile von Tabelle und Dokument; Antippen der Prozentzahl stellt 100 % ein.
+- **Lineale:** im Dokument oben und links in cm, Null am Rand; Antippen öffnet „Seite einrichten“. Aus- und einschalten unter Ansicht.
+- **Ablage-Auswahl:** überall (Öffnen, Mail-Anhang, Einfügen, Verknüpfen) erst Ordner, darin die Dateien; die Suche geht durch alle Ordner.
+- **Einpassen beim Drucken:** Als Druckbereich zählt nur Sichtbares (Text, Rahmen, farbige Flächen, Diagramme, Bilder). Weiße oder leere Zellen am Rand verkleinern das Blatt nicht mehr.

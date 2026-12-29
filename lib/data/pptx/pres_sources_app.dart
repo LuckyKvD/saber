@@ -16,7 +16,7 @@ class AppPresSources implements PresSources {
       final kind = sheet ? FederKind.sheet : FederKind.doc;
       for (final d in (await store.scan(cloudOnlyOk: true)).docs) {
         if (d.deleted != 0 || d.conflictCopy || FederKind.ofName(d.name) != kind) continue;
-        out.add(PresLink(sheet: sheet, source: 'ablage:${d.id}', name: d.name.substring(0, d.name.length - kind.extension.length)));
+        out.add(PresLink(sheet: sheet, source: 'ablage:${d.id}', name: d.name.substring(0, d.name.length - kind.extension.length), folder: d.folder));
       }
     } on Object {
       // Ablage nicht verfügbar: dann gibt es nichts zur Auswahl.

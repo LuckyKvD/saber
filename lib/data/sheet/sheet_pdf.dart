@@ -167,13 +167,65 @@ abstract class SheetPdf {
     return out;
   }
 
+  /// Was auf dem Papier wirklich zu sehen ist: Text, Rahmen, farbige (nicht weiße)
+  /// Flächen, Diagramme und Bilder. Leere, nur formatierte Zellen (etwa weiß gefüllt
+  /// oder Formeln ohne Ergebnis) zählen nicht. `null`, wenn nichts zu sehen ist.
+  static ({int c1, int r1, int c2, int r2})? visibleBounds(Workbook wb, int si) {
+    final sh = wb.sheets[si];
+    int? c1, r1, c2, r2;
+    void add(int a, int b, int c, int d) {
+      c1 = math.min(c1 ?? a, a);
+      r1 = math.min(r1 ?? b, b);
+      c2 = math.max(c2 ?? c, c);
+      r2 = math.max(r2 ?? d, d);
+    }
+
+    bool colored(int? argb) => argb != null && argb >>> 24 != 0 && argb & 0xFFFFFF != 0xFFFFFF;
+    sh.cells.forEach((key, cell) {
+      final c = Sheet.colOf(key), r = Sheet.rowOf(key);
+      final st = cell.style;
+      var seen = st.border != 0 || colored(st.fill);
+      if (!seen && cell.raw.isNotEmpty) seen = formatValue(wb.valueAt(si, c, r), st.numFmt).isNotEmpty;
+      if (!seen) return;
+      final m = sh.mergeAt(c, r);
+      if (m == null) {
+        add(c, r, c, r);
+      } else {
+        add(m.c1, m.r1, m.c2, m.r2);
+      }
+    });
+    if (sh.charts.isNotEmpty || sh.images.isNotEmpty) {
+      var right = 0.0, bottom = 0.0;
+      for (final b in [for (final ch in sh.charts) (ch.x, ch.y, ch.w, ch.h), for (final i in sh.images) (i.x, i.y, i.w, i.h)]) {
+        right = math.max(right, b.$1 + b.$3);
+        bottom = math.max(bottom, b.$2 + b.$4);
+      }
+      final g = GridGeom(wb, si, math.min(2000, right ~/ 8 + 2), math.min(20000, bottom ~/ 8 + 2), 1);
+      int at(List<double> pos, double v) {
+        var i = 0;
+        while (i + 2 < pos.length && pos[i + 1] <= v) {
+          i++;
+        }
+        return i;
+      }
+
+      for (final b in [for (final ch in sh.charts) (ch.x, ch.y, ch.w, ch.h), for (final i in sh.images) (i.x, i.y, i.w, i.h)]) {
+        add(at(g.colPos, b.$1), at(g.rowPos, b.$2), at(g.colPos, b.$1 + b.$3 - 0.5), at(g.rowPos, b.$2 + b.$4 - 0.5));
+      }
+    }
+    if (c1 == null) return null;
+    final last = _overflowCol(wb, si, c2!);
+    return (c1: c1!, r1: r1!, c2: math.min(2000, last), r2: math.min(20000, r2!));
+  }
+
   /// Vorschlag für den Druckdialog, wenn die Datei nichts vorgibt: breite Blätter quer;
   /// passt alles gut lesbar auf eine Seite, wird diese ausgefüllt, sonst nur die Breite angepasst.
   static ({bool landscape, PrintFit fit}) suggest(Workbook wb, int si, {({int c1, int r1, int c2, int r2})? selection, String paper = 'A4'}) {
     final sh = wb.sheets[si];
-    final c1 = selection?.c1 ?? 0, r1 = selection?.r1 ?? 0;
-    final c2 = selection?.c2 ?? _overflowCol(wb, si, math.max(0, sh.maxCol));
-    final r2 = math.min(selection?.r2 ?? math.max(0, sh.maxRow), 20000);
+    final seen = selection == null ? visibleBounds(wb, si) : null;
+    final c1 = selection?.c1 ?? seen?.c1 ?? 0, r1 = selection?.r1 ?? seen?.r1 ?? 0;
+    final c2 = selection?.c2 ?? seen?.c2 ?? math.max(0, sh.maxCol);
+    final r2 = math.min(selection?.r2 ?? seen?.r2 ?? math.max(0, sh.maxRow), 20000);
     final g = GridGeom(wb, si, c2 + 1, r2 + 1, 1);
     final w = math.max(1.0, (g.colPos[c2 + 1] - g.colPos[c1]) * _pt);
     final h = math.max(1.0, (g.rowPos[r2 + 1] - g.rowPos[r1]) * _pt);
@@ -255,6 +307,23 @@ abstract class SheetPdf {
           if (r > r2 && r <= r2 + 200) r2 = r;
         });
         c2 = math.max(c2, _overflowCol(wb, s, c2));
+      }
+      // Beim Einpassen zählt nur, was zu sehen ist: Sonst verkleinern unsichtbare
+      // Zellen am Rand das Blatt, und es wird nicht bis zum Papierrand vergrößert.
+      if (sel == null && o.fit != PrintFit.none) {
+        final seen = visibleBounds(wb, s);
+        if (seen != null) {
+          final area = page?.area;
+          // Ein Druckbereich aus der Datei wird nur enger, nie weiter.
+          final a = area == null ? seen.c1 : math.max(area.c1, seen.c1), b = area == null ? seen.r1 : math.max(area.r1, seen.r1);
+          final c = area == null ? seen.c2 : math.min(area.c2, seen.c2), d = area == null ? seen.r2 : math.min(area.r2, seen.r2);
+          if (a <= c && b <= d) {
+            c1 = a;
+            r1 = b;
+            c2 = c;
+            r2 = d;
+          }
+        }
       }
       if (c2 > 2000) c2 = 2000;
       if (r2 > 20000) r2 = 20000;
