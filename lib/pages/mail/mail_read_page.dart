@@ -683,7 +683,7 @@ class MailSourcePage extends StatelessWidget {
 
   final String html;
 
-  Future<void> _share() async {
+  Future<void> _share(BuildContext context) async {
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}/mail-quelltext-${DateTime.now().millisecondsSinceEpoch}.html');
     await f.writeAsString(html);
@@ -710,7 +710,7 @@ class MailSourcePage extends StatelessWidget {
               messenger.showSnackBar(const SnackBar(content: Text('Quelltext kopiert.')));
             },
           ),
-          IconButton(key: const Key('mail-source-share'), tooltip: 'Als Datei teilen', icon: const Icon(Icons.ios_share), onPressed: _share),
+          IconButton(key: const Key('mail-source-share'), tooltip: 'Als Datei teilen', icon: const Icon(Icons.ios_share), onPressed: () => _share(context)),
         ],
       ),
       body: Scrollbar(
