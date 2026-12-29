@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -10,6 +12,17 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/pages/move/health_page.dart';
 
 import 'move_sync_test.dart' show MemExchange, MemStore;
+
+class NoFindings implements FindingFiles {
+  @override
+  Future<List<String>> names() async => [];
+  @override
+  Future<Uint8List?> read(String name) async => null;
+  @override
+  Future<void> write(String name, List<int> bytes) async {}
+  @override
+  Future<void> delete(String name) async {}
+}
 
 void main() {
   setUpAll(FlavorConfig.setup);
@@ -87,6 +100,8 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final r = await repo();
+    // „Berichte“ liest die Befunde; im Test gibt es keinen Dokumentenordner.
+    HealthFindings.files = NoFindings();
     await t.pumpWidget(MaterialApp(home: HealthPage(repo: r, now: DateTime(2030, 3, 1))));
     await t.pumpAndSettle();
     for (final tab in ['Eingaben', 'Befunde', 'Meine Akte', 'Berichte']) {
