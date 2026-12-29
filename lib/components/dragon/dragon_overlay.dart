@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dragon/dragon_brain.dart';
-import 'package:saber/data/editor_activity.dart';
 import 'package:saber/data/animation_packs.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/prefs.dart';
@@ -187,7 +186,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
         : _loading
         ? 'Lädt Bilder …'
         : _watching
-        ? 'Ausgeblendet (Film oder Notiz offen)'
+        ? 'Ausgeblendet (Film läuft)'
         : !_resumed
         ? 'Pausiert (Feder nicht im Vordergrund)'
         : _timer == null
@@ -214,8 +213,6 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
   /// Läuft gerade ein Film oder Live-TV im Vollbild (oder im System-Bild-in-Bild), ist der Drache
   /// ausgeblendet. Im kleinen Mini-Fenster darf er bleiben.
   bool get _watching {
-    // Beim Schreiben in einer Notiz bleibt die Figur weg.
-    if (EditorActivity.writing) return true;
     final k = KinoPlayerService.instance;
     return k.active && (!k.mini || k.inPip);
   }

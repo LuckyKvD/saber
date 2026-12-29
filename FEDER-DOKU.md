@@ -2775,4 +2775,4 @@ Alle Befunde (Blutwerte, EKG, Arztbericht), auch noch nicht beurteilte, stehen z
 
 ## Schreibmodus (2.13.0)
 
-Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchindex, die Bildschirm-Figur und der Ablage-Abgleich im Takt. Beim Schließen läuft alles weiter.
+Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchindex und der Ablage-Abgleich im Takt. Die Bildschirm-Figur bleibt. Beim Schließen läuft alles weiter.
