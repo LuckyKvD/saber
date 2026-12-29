@@ -145,4 +145,14 @@ void main() {
     expect(find.byKey(const Key('finding-dialog')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('Berichte: jeder einzelne Befund ist direkt sichtbar und lässt sich öffnen', (t) async {
+    final f = await HealthFindings.add(FindingKind.ekg, DateTime(2030, 1, 5), _pdf);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: HealthFindingsCard(reportsView: true)))));
+    await t.pumpAndSettle();
+    expect(find.text('Noch nicht beurteilt'), findsOneWidget);
+    await t.tap(find.byKey(Key('report-finding-${f.id}')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('finding-dialog')), findsOneWidget);
+  });
 }

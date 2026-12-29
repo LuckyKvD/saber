@@ -16,7 +16,10 @@ import 'package:saber/pages/move/health_charts.dart';
 
 /// Karte „Befunde“: Ordner wählen, ansehen, neu beurteilen, löschen.
 class HealthFindingsCard extends StatefulWidget {
-  const HealthFindingsCard({super.key, this.now, this.repo});
+  const HealthFindingsCard({super.key, this.now, this.repo, this.reportsView = false});
+
+  /// Unter „Berichte“: alle Einzelbefunde in einer Liste, ohne Ordnerwahl.
+  final bool reportsView;
   final DateTime? now;
   final MoveRepo? repo;
 
@@ -32,6 +35,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
   final _open = <FindingKind>{};
   var _busy = false;
   String? _note;
+  var _showAll = false;
 
   @override
   void initState() {
@@ -181,8 +185,46 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
     if (mounted) setState(() => _busy = false);
   }
 
+  IconData _icon(FindingKind k) => switch (k) {
+    FindingKind.labor => Icons.bloodtype_outlined,
+    FindingKind.ekg => Icons.monitor_heart_outlined,
+    FindingKind.arzt => Icons.local_hospital_outlined,
+  };
+
+  Widget _tile(Finding f, Key key, {EdgeInsets padding = EdgeInsets.zero}) => ListTile(
+    key: key,
+    contentPadding: padding,
+    leading: Icon(_icon(f.kind)),
+    title: Text(f.title),
+    subtitle: Text(f.text.isEmpty ? 'Noch nicht beurteilt' : 'Beurteilt'),
+    onTap: () => unawaited(_show(f)),
+    trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
+  );
+
+  Widget _reports(BuildContext context) => _all.isEmpty
+      ? const SizedBox.shrink()
+      : Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Einzelne Befunde (${_all.length})', style: Theme.of(context).textTheme.titleMedium),
+                if (_busy) const LinearProgressIndicator(),
+                for (final f in _showAll ? _all : _all.take(5)) _tile(f, Key('report-finding-${f.id}')),
+                if (_all.length > 5)
+                  TextButton(
+                    key: const Key('report-findings-all'),
+                    onPressed: () => setState(() => _showAll = !_showAll),
+                    child: Text(_showAll ? 'Weniger zeigen' : 'Alle zeigen'),
+                  ),
+              ],
+            ),
+          ),
+        );
+
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => widget.reportsView ? _reports(context) : Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -222,19 +264,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
             if (_open.contains(k)) ...[
               if (!_all.any((f) => f.kind == k)) const Padding(padding: EdgeInsets.only(left: 16, bottom: 8), child: Text('Noch nichts abgelegt.')),
               for (final f in _all.where((f) => f.kind == k))
-                ListTile(
-                  key: Key('finding-${f.id}'),
-                  contentPadding: const EdgeInsets.only(left: 16),
-                  leading: Icon(switch (f.kind) {
-                    FindingKind.labor => Icons.bloodtype_outlined,
-                    FindingKind.ekg => Icons.monitor_heart_outlined,
-                    FindingKind.arzt => Icons.local_hospital_outlined,
-                  }),
-                  title: Text(f.title),
-                  subtitle: Text(f.text.isEmpty ? 'Noch nicht beurteilt' : 'Beurteilt'),
-                  onTap: () => unawaited(_show(f)),
-                  trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
-                ),
+                _tile(f, Key('finding-${f.id}'), padding: const EdgeInsets.only(left: 16)),
             ],
           ],
           FilledButton.tonalIcon(

@@ -571,6 +571,7 @@ class _HealthPageState extends State<HealthPage> {
                     tab('befunde', [HealthFindingsCard(now: widget.now, repo: repo)]),
                     tab('akte', [PersonCard(repo: repo, now: _now), MedicationCard(repo: repo, now: _now), RecordsCard(repo: repo, now: _now)]),
                     tab('berichte', [
+                      HealthFindingsCard(now: widget.now, repo: repo, reportsView: true),
                       HealthReportsCard(repo: repo, now: _now, full: _busy ? null : () => unawaited(_full()), note: (n) => setState(() => _note = n)),
                       if (HealthCoach.reports(repo).isNotEmpty)
                         Card(

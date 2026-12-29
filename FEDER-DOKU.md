@@ -2763,3 +2763,7 @@ Feder steht wie Saber unter GPL-3.0. Google ML Kit ist kein freier Quelltext; da
 - Im Gespräch: „Weiteren Anruf starten“ (Nummer oder Android-Kontakt); Android hält das erste Gespräch.
 - Eingehend: „Mit SMS ablehnen“ mit fünf eigenen Texten (Einstellungen), nur wenn die SMS-App das unterstützt. Die SMS verschickt Android; Feder braucht dafür keine SMS-Berechtigung.
 - Anrufliste (lange drücken): Nummer sperren (nur als Telefon-App), Eintrag oder alle Einträge der Nummer löschen (Berechtigung `WRITE_CALL_LOG`, mit Rückfrage). Feders Anrufjournal bleibt.
+
+## Gesundheit: Einzelbefunde unter „Berichte“ (2.13.0)
+
+Alle Befunde (Blutwerte, EKG, Arztbericht), auch noch nicht beurteilte, stehen zusätzlich oben im Reiter „Berichte“. Schlägt die KI-Beurteilung fehl, erscheint ein Fenster statt nur einer Einblendung.

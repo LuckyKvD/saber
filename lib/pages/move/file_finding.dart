@@ -61,7 +61,7 @@ Future<void> _result(BuildContext context, Finding f) => showDialog<void>(
     content: SizedBox(
       width: 480,
       child: SingleChildScrollView(
-        child: Text('${f.title}\nDu findest sie unter Gesundheit → Befunde → ${f.kind.heading}.\n\n${f.text}\n\n${HealthFindings.note}'),
+        child: Text('${f.title}\nDu findest sie unter Gesundheit → Berichte und unter Befunde → ${f.kind.heading}.\n\n${f.text}\n\n${HealthFindings.note}'),
       ),
     ),
     actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
@@ -73,7 +73,7 @@ Future<void> _announce(BuildContext context, Finding f) async {
   if (WidgetsBinding.instance.lifecycleState != null && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
     try {
       // Ohne Werte und ohne Titel des Befunds.
-      await Notices.instance.platform.show(const NoticeRequest(id: 72010, title: 'Befund bewertet', body: 'Die Bewertung liegt unter Gesundheit → Befunde.', channel: NoticeChannel.week, payload: {'k': 'p'}));
+      await Notices.instance.platform.show(const NoticeRequest(id: 72010, title: 'Befund bewertet', body: 'Die Bewertung liegt unter Gesundheit → Berichte.', channel: NoticeChannel.week, payload: {'k': 'p'}));
     } on Object {
       // Das Fenster unten bleibt.
     }
@@ -81,6 +81,23 @@ Future<void> _announce(BuildContext context, Finding f) async {
   final target = context.mounted ? context : kinoNavigatorKey.currentState?.overlay?.context;
   if (target == null || !target.mounted) return;
   await _result(target, f);
+}
+
+Future<void> _failed(BuildContext context, Finding f, Object error) async {
+  final target = context.mounted ? context : kinoNavigatorKey.currentState?.overlay?.context;
+  if (target == null || !target.mounted) return;
+  await showDialog<void>(
+    context: target,
+    useRootNavigator: false,
+    builder: (d) => AlertDialog(
+      key: const Key('finding-failed'),
+      title: const Text('Noch nicht beurteilt'),
+      content: Text('${f.title} ist gespeichert, die KI hat aber nicht geantwortet: $error
+
+Unter Gesundheit → Berichte antippen und „Von der KI beurteilen“ wählen.'),
+      actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
+    ),
+  );
 }
 
 /// Legt die PDF als Befund ab und fragt, ob die KI sie gleich beurteilen soll.
@@ -99,7 +116,7 @@ Future<void> fileAsFinding(BuildContext context, FindingKind kind, List<int> pdf
       existing = result.existing;
       message = added == null
           ? 'Diese PDF liegt schon als ${result.existing!.title} bei den Befunden.'
-          : 'Als „${kind.label}“ abgelegt. Du findest sie unter Gesundheit → Befunde.';
+          : 'Als „${kind.label}“ abgelegt. Du findest sie unter Gesundheit → Berichte.';
       if (added != null) HealthFolders.changed.value++;
     }
   } on Object {
@@ -128,10 +145,11 @@ Future<void> fileAsFinding(BuildContext context, FindingKind kind, List<int> pdf
     HealthFindings.assess(added!).then(
       (f) async {
         HealthFolders.changed.value++;
-        say('${f.title} ist beurteilt (Gesundheit → Befunde).');
+        say('${f.title} ist beurteilt (Gesundheit → Berichte).');
         await _announce(context, f);
       },
-      onError: (Object e) => say('Noch nicht beurteilt: $e'),
+      // Als Fenster: eine kurze Einblendung geht leicht unter, wenn die Seite schon gewechselt ist.
+      onError: (Object e) => _failed(context, added!, e),
     ),
   );
 }
