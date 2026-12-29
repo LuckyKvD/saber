@@ -1,6 +1,7 @@
 import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
+import 'package:saber/data/editor_activity.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/app_restart.dart';
@@ -567,6 +568,7 @@ class EditorState extends State<Editor> {
 
   @override
   void initState() {
+    EditorActivity.opened();
     NavGuard.add(_navGuard);
     AppRestart.addSaver(_saveBeforeRestart);
     DynamicMaterialApp.addFullscreenListener(_setState);
@@ -5562,6 +5564,7 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    EditorActivity.closed();
     _mirror.dispose();
     CallNotes.detach(this);
     AppRestart.removeSaver(_saveBeforeRestart);

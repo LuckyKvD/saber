@@ -2772,3 +2772,7 @@ Alle Befunde (Blutwerte, EKG, Arztbericht), auch noch nicht beurteilte, stehen z
 
 - KI-Beurteilung und Berichte zeigen ein Fenster mit Laufbalken und Zeit; „Ausblenden“ lässt die Arbeit weiterlaufen.
 - Schalter „Anrufe ohne Rufnummer annehmen“ (Einstellungen, Telefon). Aus: stumm und ohne Anrufbildschirm, nicht abgewiesen. Dafür gibt es einen CallScreeningService, der nie sperrt. Androids eigene Sperre unbekannter Anrufer liegt davor.
+
+## Schreibmodus (2.13.0)
+
+Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchindex, die Bildschirm-Figur und der Ablage-Abgleich im Takt. Beim Schließen läuft alles weiter.

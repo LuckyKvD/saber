@@ -12,6 +12,7 @@ import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor_activity.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/search/correction_dictionary.dart';
@@ -113,6 +114,8 @@ abstract class SearchIndex {
     _noteTimers[path]?.cancel();
     _noteTimers[path] = Timer(const Duration(seconds: 30), () {
       _noteTimers.remove(path);
+      // Erst lesen, wenn nicht mehr geschrieben wird.
+      if (EditorActivity.writing) return noteSaved(path);
       unawaited(_updateNote(path));
     });
   }
@@ -122,9 +125,11 @@ abstract class SearchIndex {
       final data = await load();
       final mtime = FileManager.lastModified(path + Editor.extension)
           .millisecondsSinceEpoch;
-      final pages = await _readNote(path);
+      final pages = await _readNote(path, stop: () => EditorActivity.writing);
       data[path] = {'m': mtime, 'pages': pages};
       await _save();
+    } on _Interrupted {
+      noteSaved(path);
     } catch (e) {
       log.fine('Hintergrund-Indexierung (Notiz) übersprungen: $e');
     }
@@ -140,14 +145,17 @@ abstract class SearchIndex {
     _startTimer?.cancel();
     _startTimer = Timer(delay, () async {
       if (_backgroundRunning || !stows.searchBackgroundIndex.value) return;
+      if (EditorActivity.writing) return scheduleBackgroundRefresh(delay: delay);
       _backgroundRunning = true;
       try {
-        await refresh(pause: const Duration(milliseconds: 250));
+        await refresh(pause: const Duration(milliseconds: 250), isCancelled: () => EditorActivity.writing);
       } catch (e) {
         log.fine('Hintergrund-Indexierung abgebrochen: $e');
       } finally {
         _backgroundRunning = false;
       }
+      // Wegen einer offenen Notiz abgebrochen: später weitermachen.
+      if (EditorActivity.writing) scheduleBackgroundRefresh(delay: delay);
     });
   }
 
@@ -174,7 +182,8 @@ abstract class SearchIndex {
   }
 
   /// Liest alle Seiten einer Notiz und gibt je Seite die Zeilen zurück.
-  static Future<List<List<String>>> _readNote(String path) async {
+  static Future<List<List<String>>> _readNote(String path, {bool Function()? stop}) async {
+    if (stop?.call() ?? false) throw const _Interrupted();
     final core = await EditorCoreInfo.loadFromFilePath(path);
     final cell = core.lineHeight.toDouble();
     final pages = <List<String>>[];
@@ -204,6 +213,7 @@ abstract class SearchIndex {
           for (final s in writing) _bounds(s),
         ], cell: cell);
         for (final g in groups) {
+          if (stop?.call() ?? false) throw const _Interrupted();
           try {
             final candidates = await InkRecognition.recognize([
               for (final i in g) writing[i],
@@ -276,9 +286,11 @@ abstract class SearchIndex {
       try {
         final mtime = FileManager.lastModified(path + Editor.extension)
             .millisecondsSinceEpoch;
-        final pages = await _readNote(path);
+        final pages = await _readNote(path, stop: isCancelled);
         data[path] = {'m': mtime, 'pages': pages};
         changed = true;
+      } on _Interrupted {
+        break;
       } on UnsupportedError {
         rethrow;
       } catch (e, st) {
@@ -343,4 +355,9 @@ abstract class SearchIndex {
     });
     return hits;
   }
+}
+
+/// Abbruch mitten in einer Notiz; sie bleibt ungelesen und kommt später wieder dran.
+class _Interrupted implements Exception {
+  const _Interrupted();
 }

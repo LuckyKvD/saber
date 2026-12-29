@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/editor_activity.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
@@ -415,6 +416,7 @@ abstract class AblageAuto {
 
   static Future<void> tick({bool force = false}) async {
     try {
+      if (!force && EditorActivity.writing) return;
       if (!stows.ablageSync.value || !AblageService.unlocked || !AblageService.hasLocation || AblageService.running.value) return;
       final now = DateTime.now();
       if (!force && _last != null && now.difference(_last!) < gap) return;
