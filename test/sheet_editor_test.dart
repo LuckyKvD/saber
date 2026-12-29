@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/pages/sheet/sheet_editor.dart';
@@ -10,6 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Future<Workbook> pump(WidgetTester tester) async {
+    Ribbon.reset();
     tester.view.physicalSize = const Size(900, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -37,6 +39,8 @@ void main() {
   /// Tippt im Menüband auf den Reiter [tab] und dort auf [item].
   Future<void> rib(WidgetTester tester, String tab, String item) async {
     if (find.byKey(Key('ribbon-band-$tab')).evaluate().isEmpty) {
+      await tester.ensureVisible(find.byKey(Key('ribbon-tab-$tab')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('ribbon-tab-$tab')));
       await tester.pumpAndSettle();
     }
@@ -594,7 +598,7 @@ void main() {
     expect(find.text('Tabelle erstellen …'), findsOneWidget);
   });
 
-  testWidgets('Tablet: Formatleiste oben, Rückgängig/Wiederholen/KI bleiben in der Titelleiste', (tester) async {
+  testWidgets('Tablet: Menüband oben, Rückgängig/Wiederholen/KI neben den Reitern', (tester) async {
     await pump(tester);
     final bar = tester.getTopLeft(find.byTooltip('Kopieren')).dy;
     final grid = tester.getTopLeft(find.byKey(const Key('sheet-grid'))).dy;

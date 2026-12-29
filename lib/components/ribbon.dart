@@ -88,6 +88,13 @@ class Ribbon extends StatefulWidget {
   final String id;
   final List<RibbonTab> tabs;
 
+  /// Für Tests: Jeder Test beginnt beim ersten Reiter, alles ausgeklappt.
+  static void reset() {
+    _RibbonState._tab.clear();
+    _RibbonState._closed.clear();
+    _RibbonState._closedGroups.clear();
+  }
+
   @override
   State<Ribbon> createState() => _RibbonState();
 }
