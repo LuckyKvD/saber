@@ -13,6 +13,8 @@ import 'package:saber/data/move/health_report_pdf.dart';
 import 'package:saber/pages/move/due_card.dart';
 import 'package:saber/pages/move/health_reports_tab.dart';
 import 'package:saber/pages/move/records_card.dart';
+import 'package:saber/pages/move/steps_page.dart';
+import 'package:saber/data/move/step_stats.dart';
 import 'package:saber/pages/move/health_ask.dart';
 import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/data/move/health_coach.dart';
@@ -462,6 +464,20 @@ class _HealthPageState extends State<HealthPage> {
                   children: [
                     tab('ueberblick', [
                       DueCard(repo: repo, now: _now),
+                      Card(
+                        child: ListTile(
+                          key: const Key('health-steps-tile'),
+                          leading: const Text('👣', style: TextStyle(fontSize: 28)),
+                          title: const Text('Schritte'),
+                          subtitle: Text(
+                            health.stepsOn(_now) == null
+                                ? 'Tag, Woche, Monat, Jahr und Jahresvergleich'
+                                : 'Heute ${StepStats.number(health.stepsOn(_now)!)} · Verlauf und Jahresvergleich',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StepsPage(repo: repo, now: widget.now)))),
+                        ),
+                      ),
                       Card(
                         child: ListTile(
                           key: const Key('health-mood-tile'),

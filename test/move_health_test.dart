@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/move/steps_page.dart';
 import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_report.dart';
+import 'package:saber/data/move/step_stats.dart';
 
 import 'move_sync_test.dart' show MemExchange, MemStore;
 
@@ -101,5 +104,37 @@ void main() {
     final stamp = repo.state.highest;
     await MoveHealthService.refresh(repo, force: true, now: _now);
     expect(repo.state.highest, stamp);
+  });
+
+  test('Schritte-Übersicht: Summen je Tag, Woche, Monat und Jahr', () async {
+    await put(0, 'steps', 'aaaa', 'handy', 1000);
+    await put(1, 'steps', 'aaaa', 'handy', 3000);
+    await put(40, 'steps', 'aaaa', 'handy', 500);
+    final h = MoveHealth(repo.state);
+    final days = StepStats.bars(h, StepPeriod.day, _now);
+    expect(days.length, 14);
+    expect(days.last.total, 1000);
+    expect(days[12].total, 3000);
+    expect(StepStats.bars(h, StepPeriod.week, _now).fold(0, (a, b) => a + b.total), 4500);
+    final months = StepStats.bars(h, StepPeriod.month, _now);
+    expect(months.length, 12);
+    expect(months.fold(0, (a, b) => a + b.total), 4500);
+    final year = StepStats.bars(h, StepPeriod.year, _now).last;
+    expect(year.total, StepStats.monthsOf(h, _now.year).fold(0, (a, b) => a + b.total));
+    expect(StepStats.isoWeek(DateTime(2026, 12, 29)), 53);
+    expect(StepStats.isoWeek(DateTime(2027, 1, 4)), 1);
+    expect(StepStats.number(1234567), '1.234.567');
+    expect(days.last.average, 1000);
+  });
+
+  testWidgets('Schritte-Seite: Zeiträume und Jahresvergleich', (tester) async {
+    await put(0, 'steps', 'aaaa', 'handy', 12000);
+    await tester.pumpWidget(MaterialApp(home: StepsPage(repo: repo, now: _now)));
+    expect(find.text('12.000 Schritte'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('steps-compare')));
+    await tester.pump();
+    expect(find.text('Jan 2029'), findsOneWidget);
+    expect(find.text('Jan 2030'), findsOneWidget);
+    expect(find.text('Keine Werte'), findsOneWidget);
   });
 }

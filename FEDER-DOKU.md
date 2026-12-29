@@ -2811,6 +2811,11 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.
 - Bilder in Präsentationen werden beim Einfügen wie in Dokumenten verkleinert (höchstens 1920 px).
 
+## Schritte-Übersicht (Gesundheit → Schritte)
+
+- Balken für 14 Tage, 12 Wochen, 12 Monate, alle Jahre mit Werten und Monatsvergleich mit dem Vorjahr; Antippen eines Balkens zeigt Summe und Mittel je Tag. Im Tagesbild ist ein erreichtes Tagesziel grün.
+- Je Tag zählt wie überall genau eine Quelle. „Ältere Werte nachladen (2 Jahre)“ liest aus Health Connect nach, soweit dort vorhanden.
+
 ## Editoren auf Tablets: schmales Menüband, feste Reiter, Zoom-Schieber
 
 - **Ohne Titelzeile:** Ab 480 dp kürzerer Seite entfällt die alte Titelzeile in Dokument, Tabelle und Präsentation; zurück geht es über „Office“ in der oberen Leiste oder die Zurück-Geste. Ist die obere Leiste abgeschaltet, bleibt die Titelzeile.
