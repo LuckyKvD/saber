@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:onyxsdk_pen/onyxsdk_pen.dart';
+import 'package:saber/components/canvas/mind_layer.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
@@ -28,6 +29,7 @@ class Canvas extends StatelessWidget {
     required this.currentScale,
     this.placeholder = false,
     this.textBoxActions,
+    this.mind,
   });
 
   final String path;
@@ -46,6 +48,7 @@ class Canvas extends StatelessWidget {
   final double currentScale;
   final bool placeholder;
   final TextBoxActions? textBoxActions;
+  final MindController? mind;
 
   OnyxStrokeStyle _getOnyxTool(Tool currentTool) {
     if (placeholder) return OnyxStrokeStyle.pen;
@@ -132,6 +135,7 @@ class Canvas extends StatelessWidget {
                       currentToolIsSelect: currentTool.toolId == ToolId.select,
                       currentScale: currentScale,
                       textBoxActions: textBoxActions,
+                      mind: mind,
                     ),
                   ),
                 )

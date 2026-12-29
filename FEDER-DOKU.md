@@ -2818,6 +2818,14 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Weitergeben: Gesundheit → Berichte → „Gesundheitsakte weitergeben“. Die geteilte Datei ist unverschlüsselt.
 - Original-PDFs der Befunde stehen nicht in der Akte; sie bleiben bei den Befunden.
 
+## Mindmap in Notizen
+
+- Knopf „Mindmap“ in der Werkzeugleiste neben „Textfeld“; „＋ Vorlage“: Mindmap, Baumdiagramm, Fischgräte, freies Diagramm.
+- Im Bearbeiten-Modus: ziehen verschiebt, „+“ legt Nachbarn verbunden an, Griffe ändern ein Kästchen oder das ganze Gebilde; Leiste: Text, Form, Füllung, Rand, Verbinden, Pfeil, Löschen, Neu anordnen.
+- Mit „Fertig“ schreibt der Stift normal in die Kästchen. Tinte, die darin liegt, wandert beim Verschieben und Vergrößern mit.
+- Gespeichert je Seite unter `mm`. Ältere Versionen zeigen die Mindmap nicht und entfernen sie beim Speichern der Notiz: auf allen Geräten dieselbe Version installieren.
+- Getippter Text in Kästchen wird von der Suche nicht erfasst.
+
 ## Präsentationen auf Tablets
 
 Menüband und Dateireiter gehen über die ganze Breite, die Folienübersicht beginnt darunter. Einfügen und Folie haben große, beschriftete Knöpfe; Schrift und Absatz sind getrennte Gruppen.

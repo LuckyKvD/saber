@@ -1,3 +1,4 @@
+import 'package:saber/components/canvas/mind_layer.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -39,6 +40,7 @@ class InnerCanvas extends StatefulWidget {
     required this.currentToolIsSelect,
     required this.currentScale,
     this.textBoxActions,
+    this.mind,
   });
 
   final int pageIndex;
@@ -60,6 +62,7 @@ class InnerCanvas extends StatefulWidget {
 
   /// Feder: Rückmeldungen der Textfelder an den Editor.
   final TextBoxActions? textBoxActions;
+  final MindController? mind;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -205,6 +208,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     child: quillEditor,
                   ),
                 ),
+                Positioned.fill(child: MindLayer(page: page, controller: widget.mind)),
                 for (final box in page.textBoxes)
                   TextBoxWidget(
                     key: ObjectKey(box),

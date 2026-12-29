@@ -1,3 +1,5 @@
+import 'package:saber/components/canvas/mind_layer.dart';
+import 'package:saber/data/editor/mind_map.dart';
 import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
@@ -950,6 +952,16 @@ class EditorState extends State<Editor> {
             historic.quill ?? coreInfo.pages[historic.pageIndex].quill;
         quill.controller.redo();
 
+      case (final HistoricMind historic):
+        historic.page.mind = MindMap.fromJson(historic.before);
+        final strokes = historic.page.strokes;
+        for (var i = 0; i < historic.added.length; i++) {
+          final at = strokes.indexOf(historic.added[i]);
+          if (at >= 0) strokes[at] = historic.removed[i];
+        }
+        historic.page.redrawStrokes();
+        _mind.selected = null;
+
       case (final HistoricTextBoxAdd historic):
         // rückgängig: Textfeld wieder entfernen
         coreInfo.pages[historic.pageIndex].textBoxes.remove(historic.box);
@@ -1065,6 +1077,9 @@ class EditorState extends State<Editor> {
     dragPageIndex = onWhichPageIsFocalPoint(details.focalPoint);
     if (dragPageIndex == null) return false;
 
+    // Feder: Beim Bearbeiten der Mindmap wird nicht gezeichnet.
+    if (_mind.editing) return false;
+
     // Feder: Auf einem Audiosymbol wird nicht gezeichnet, dort wird es verschoben.
     final touched = coreInfo.pages[dragPageIndex!];
     final local = touched.renderBox?.globalToLocal(details.focalPoint);
@@ -1094,6 +1109,25 @@ class EditorState extends State<Editor> {
   }
 
   static const changePageThreshold = 50.0;
+
+  late final MindController _mind = MindController(
+    record: (page, before, removed, added) {
+      history.recordChange(HistoricMind(page: page, before: before, after: page.mind?.toJson(), removed: removed, added: added));
+      autosaveAfterDelay();
+      if (mounted) setState(() {});
+    },
+  );
+
+  void _toggleMind() {
+    if (coreInfo.readOnly || coreInfo.pages.isEmpty) return;
+    setState(() {
+      _mind.editing = !_mind.editing;
+      if (!_mind.editing) return;
+      if (currentTool == Tool.textEditing) currentTool = Pen.currentPen;
+      final page = coreInfo.pages[currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt()];
+      _mind.select(page, null);
+    });
+  }
 
   /// Feder: Textfeld, das gerade aufgezogen wird.
   FreeTextBox? _drawingTextBox;
@@ -4107,6 +4141,7 @@ class EditorState extends State<Editor> {
           insertTable: _insertTable,
           insertTemplate: _insertTemplate,
           addTextBox: _addTextBox,
+          mindMap: _toggleMind,
           addLink: _addLinkBox,
           sendTextToNextcloud: _sendTextToNextcloud,
           extendTable: _extendTable,
@@ -4308,7 +4343,18 @@ class EditorState extends State<Editor> {
     // Auf den zweiten Bildschirm geht nur die Schreibfläche, ohne Werkzeuge.
     // Die Tagesbilanz steht über der Schreibfläche, nicht auf dem zweiten Bildschirm.
     final log = _dayLog;
-    final shownArea = _mirror.area(canvasShown);
+    final shownArea = _mirror.area(
+      ListenableBuilder(
+        listenable: _mind,
+        child: canvasShown,
+        builder: (context, child) => Column(
+          children: [
+            if (_mind.editing) MindBar(controller: _mind, currentPage: () => coreInfo.pages[currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt()]),
+            Expanded(child: child!),
+          ],
+        ),
+      ),
+    );
     final mirrored = log == null
         ? shownArea
         : Column(
@@ -4718,6 +4764,7 @@ class EditorState extends State<Editor> {
       currentTool: currentTool,
       currentScale: _transformationController.value.approxScale,
       textBoxActions: _textBoxActions,
+      mind: _mind,
     );
   }
 
@@ -5340,6 +5387,7 @@ class EditorState extends State<Editor> {
         focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
       ),
       textBoxes: page.textBoxes.map((b) => b.copy()).toList(),
+      mind: MindMap.fromJson(page.mind?.toJson()),
       backgroundImage: page.backgroundImage?.copy()?..pageIndex += 1,
     );
     coreInfo.pages.insert(pageIndex + 1, newPage);

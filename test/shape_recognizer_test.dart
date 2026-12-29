@@ -1,3 +1,9 @@
+import 'package:sbn/tool_id.dart';
+import 'package:sbn/has_size.dart';
+import 'package:saber/data/editor/mind_map.dart';
+import 'package:saber/components/canvas/_stroke.dart';
+import 'package:perfect_freehand/perfect_freehand.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -75,5 +81,44 @@ void main() {
         Offset(i * 5.0, 40 * math.sin(i * 0.5) + 30 * math.cos(i * 1.9)),
     ];
     expect(ShapeRecognizer.recognize(pts), isNull);
+  });
+
+  test('Mindmap: Vorlage, verbinden, anordnen, speichern, Tinte wandert mit', () {
+    const page = Size(1000, 1400);
+    final m = MindMap.template(MindKind.mindmap, page);
+    expect(m.nodes, hasLength(5));
+    expect(m.edges, hasLength(4));
+    final root = m.nodes.first;
+    final child = m.addNext(root, const Offset(0, 1), page);
+    expect(m.parent(child.id), same(root));
+    expect(m.depth(child.id), 1);
+    m.toggleEdge(m.nodes[1].id, child.id);
+    expect(m.edges, hasLength(6));
+    m.toggleEdge(child.id, m.nodes[1].id);
+    expect(m.edges, hasLength(5));
+    for (final kind in MindKind.values) {
+      final t = MindMap.template(kind, page)..arrange(page);
+      expect(t.nodes.every((n) => n.rect.left >= 0 && n.rect.right <= page.width && n.rect.top >= 0), isTrue, reason: kind.name);
+    }
+    m.edges.first.arrow = true;
+    final back = MindMap.fromJson(m.toJson())!;
+    expect(back.toJson(), m.toJson());
+    m.remove(child.id);
+    expect(m.edges, hasLength(4));
+
+    final ink = Stroke(
+      color: Colors.black,
+      pressureEnabled: true,
+      options: StrokeOptions(),
+      pageIndex: 0,
+      page: const HasSize(page),
+      toolId: ToolId.fountainPen,
+    )..points.addAll([PointVector(110, 110, 0.5), PointVector(130, 120, 0.5)]);
+    const from = Rect.fromLTWH(100, 100, 100, 50), to = Rect.fromLTWH(300, 100, 200, 100);
+    expect(MindMap.inkIn([ink], [from]), [ink]);
+    expect(MindMap.inkIn([ink], [to]), isEmpty);
+    final moved = MindMap.moved(ink, from, to);
+    expect(Offset(moved.points.first.x, moved.points.first.y), const Offset(320, 120));
+    expect(ink.points.first.x, 110);
   });
 }

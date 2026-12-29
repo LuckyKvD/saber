@@ -151,6 +151,17 @@ sealed class Historic {
   Historic reverse();
 }
 
+/// Feder: Änderung an der Mindmap; [removed]/[added] ist die mitgewanderte Tinte.
+class HistoricMind extends Historic {
+  const HistoricMind({required this.page, required this.before, required this.after, required this.removed, required this.added});
+  final EditorPage page;
+  final Map<String, dynamic>? before, after;
+  final List<Stroke> removed, added;
+
+  @override
+  HistoricMind reverse() => HistoricMind(page: page, before: after, after: before, removed: added, added: removed);
+}
+
 /// A stroke or image was drawn/added.
 class const HistoricAdd({
   required final List<Stroke> strokes,

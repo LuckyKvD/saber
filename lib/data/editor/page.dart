@@ -5,6 +5,7 @@ import 'dart:ui' show FragmentShader;
 
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/editor/mind_map.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
@@ -52,6 +53,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// Feder: frei platzierbare Textfelder (zusaetzlich zum Seitentext [quill]).
   final List<FreeTextBox> textBoxes;
 
+  /// Feder: Mindmap der Seite (unter der Tinte).
+  MindMap? mind;
+
   /// Feder: Lesezeichen (Name fuer das Inhaltsverzeichnis), null = keins.
   String? bookmark;
 
@@ -67,6 +71,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
       images.isEmpty &&
       quill.controller.document.isEmpty() &&
       textBoxes.every((b) => b.quill.controller.document.isEmpty()) &&
+      (mind?.isEmpty ?? true) &&
       bookmark == null &&
       backgroundImage == null;
   bool get isNotEmpty => !isEmpty;
@@ -96,6 +101,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     for (final box in textBoxes) {
       maxY = max(maxY, box.rect.bottom);
     }
+    if (mind != null) maxY = max(maxY, mind!.bounds.bottom);
     if (!quill.controller.document.isEmpty()) {
       // this does not account for text that wraps to the next line
       final int linesOfText = quill.controller.document
@@ -124,6 +130,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<EditorImage>? images,
     QuillStruct? quill,
     List<FreeTextBox>? textBoxes,
+    this.mind,
     this.bookmark,
     this.backgroundImage,
   }) : assert(
@@ -180,6 +187,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
         for (final b in (json['tb'] as List? ?? const []))
           FreeTextBox.fromJson(Map<String, dynamic>.from(b as Map)),
       ],
+      mind: MindMap.fromJson(json['mm']),
       bookmark: json['bm'] as String?,
       backgroundImage: json['b'] != null
           ? parseImageJson(
@@ -203,6 +211,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     if (!quill.controller.document.isEmpty())
       'q': quill.controller.document.toDelta().toJson(),
     if (textBoxes.isNotEmpty) 'tb': textBoxes.map((b) => b.toJson()).toList(),
+    if (mind != null && !mind!.isEmpty) 'mm': mind!.toJson(),
     if (bookmark != null) 'bm': bookmark,
     if (backgroundImage != null) 'b': backgroundImage?.toJson(assets),
   };
