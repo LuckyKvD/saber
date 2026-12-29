@@ -13,6 +13,7 @@ import 'package:saber/data/move/health_report_pdf.dart';
 import 'package:saber/pages/move/due_card.dart';
 import 'package:saber/pages/move/health_reports_tab.dart';
 import 'package:saber/pages/move/records_card.dart';
+import 'package:saber/data/move/health_archive.dart';
 import 'package:saber/pages/move/steps_page.dart';
 import 'package:saber/data/move/step_stats.dart';
 import 'package:saber/pages/move/health_ask.dart';
@@ -338,6 +339,30 @@ class _HealthPageState extends State<HealthPage> {
     if (note != null && mounted) setState(() => _note = note);
   }
 
+  Future<void> _archive() async {
+    if (!HealthArchive.ready()) {
+      setState(() => _note = 'Die Ablage ist noch nicht eingerichtet oder gesperrt (Einstellungen → Ablage).');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    String note;
+    try {
+      final n = await HealthArchive.run(repo, _now, force: true);
+      note = n == 0 ? 'Nichts geschrieben.' : '$n ${n == 1 ? 'Jahresdatei liegt' : 'Jahresdateien liegen'} in der Ablage, Ordner „Gesundheit“.';
+    } on Object {
+      note = 'Die Gesundheitsakte konnte nicht gesichert werden.';
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _note = note;
+      });
+    }
+  }
+
   Future<void> _history() async {
     setState(() {
       _busy = true;
@@ -370,7 +395,7 @@ class _HealthPageState extends State<HealthPage> {
         width: 420,
         child: SingleChildScrollView(
           child: ListenableBuilder(
-            listenable: Listenable.merge([stows.homeHealthHidden, stows.healthAutoWeekly, stows.healthShow]),
+            listenable: Listenable.merge([stows.homeHealthHidden, stows.healthAutoWeekly, stows.healthShow, stows.healthArchive]),
             builder: (context, _) => Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,6 +433,23 @@ class _HealthPageState extends State<HealthPage> {
                   subtitle: const Text('Einmal je Woche beim Öffnen von Feder. Schickt die Werte ohne Vorschau an die KI.'),
                   value: stows.healthAutoWeekly.value,
                   onChanged: (v) => stows.healthAutoWeekly.value = v,
+                ),
+                SwitchListTile(
+                  key: const Key('health-archive'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Gesundheitsakte in der Ablage sichern'),
+                  subtitle: const Text('Je Jahr eine PDF im Ordner „Gesundheit“, monatlich erneuert, verschlüsselt. Ohne KI.'),
+                  value: stows.healthArchive.value,
+                  onChanged: (v) => stows.healthArchive.value = v,
+                ),
+                TextButton.icon(
+                  key: const Key('health-archive-now'),
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Gesundheitsakte jetzt aktualisieren'),
+                  onPressed: () {
+                    Navigator.pop(d);
+                    unawaited(_archive());
+                  },
                 ),
                 TextButton.icon(
                   key: const Key('health-history'),

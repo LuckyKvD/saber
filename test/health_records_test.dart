@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/move/health_archive.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/health_records.dart';
@@ -12,6 +13,7 @@ import 'package:saber/data/move/move_state.dart';
 import 'move_sync_test.dart' show MemExchange, MemStore;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   Future<MoveRepo> repo() async {
     final r = MoveRepo(store: MemStore(), exchange: MemExchange({}), device: () => 'aaaa');
     await r.load();
@@ -82,5 +84,25 @@ void main() {
     ];
     final pdf = await HealthReportPdf.build(r, findings, DateTime(2030, 12, 2), originals: (_) async => Uint8List(1));
     expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
+  });
+
+  test('Gesundheitsakte: je Jahr eine Datei, das laufende monatlich neu', () async {
+    final r = await repo();
+    await r.set(MoveHealth.key('2029-12-30', 'steps', 'aaaa', 'handy'), 4000);
+    await r.set(MoveHealth.key('2030-02-01', 'bp', 'aaaa', 'handy'), [120, 80]);
+    final written = <String>[];
+    HealthArchive.ready = () => true;
+    HealthArchive.findings = () async => [doc];
+    HealthArchive.write = (name, bytes) async {
+      expect(bytes, isNotEmpty);
+      written.add(name);
+    };
+    expect(await HealthArchive.run(r, DateTime(2030, 3, 5)), 2);
+    expect(written, ['Gesundheitsakte 2029.pdf', 'Gesundheitsakte 2030.pdf']);
+    expect(await HealthArchive.run(r, DateTime(2030, 3, 20)), 0);
+    written.clear();
+    expect(await HealthArchive.run(r, DateTime(2030, 4, 1)), 1);
+    expect(written, ['Gesundheitsakte 2030.pdf']);
+    expect(await HealthArchive.run(r, DateTime(2030, 4, 2), force: true), 2);
   });
 }

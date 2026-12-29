@@ -14,6 +14,7 @@ import 'package:saber/data/move/health_records.dart';
 import 'package:saber/data/move/health_summary.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
+import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_state.dart';
@@ -593,14 +594,14 @@ abstract class HealthReportPdf {
     ];
   }
 
-  static Future<Uint8List> _document(String title, DateTime now, List<pw.Widget> body, {SummaryPage? first}) async {
+  static Future<Uint8List> _document(String title, DateTime now, List<pw.Widget> body, {SummaryPage? first, int maxPages = 30}) async {
     final doc = pw.Document();
     if (first != null) doc.addPage(first.page());
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        maxPages: 30,
+        maxPages: maxPages,
         footer: (c) => pw.Text(plain('$title - erstellt am ${_date(now)} - Seite ${c.pageNumber} von ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 8)),
         build: (_) => [chapter(title), ...body, pw.SizedBox(height: 10), line(HealthFindings.note)],
       ),
@@ -692,6 +693,121 @@ abstract class HealthReportPdf {
       for (final k in FindingKind.values) line(count(k)),
       pw.NewPage(),
     ];
+  }
+
+  /// Alles, was für das Jahr [year] in Feder steht: Übersicht je Monat, Befunde, Befinden
+  /// und die Werte jedes Tages. Im laufenden Jahr steht die Akte (Person, Diagnosen,
+  /// Medikamente, Impfungen …) davor. Ohne KI, es verlässt nichts das Gerät.
+  static Future<Uint8List> archive(MoveRepo repo, List<Finding> findings, int year, DateTime now) {
+    final state = repo.state;
+    final health = MoveHealth(state);
+    final end = year == now.year ? DateTime(now.year, now.month, now.day) : DateTime(year, 12, 31);
+    final days = [for (var d = DateTime(year); !d.isAfter(end); d = DateTime(d.year, d.month, d.day + 1)) d];
+    double? number(Object? v) => v is num ? v.toDouble() : null;
+    String pair(Object? v) => v is List && v.length > 1 && v[0] is num && v[1] is num ? '${(v[0] as num).round()}/${(v[1] as num).round()}' : '';
+    String one(Object? v, [String Function(double)? show]) => number(v) == null ? '' : (show ?? _n)(number(v)!);
+    // Je Monat das Mittel der Tage mit Werten.
+    double? monthly(String type, int month, {int? part}) {
+      final values = [
+        for (final d in days)
+          if (d.month == month)
+            if (number(part == null ? health.value(type, d) : switch (health.value(type, d)) { final List l when l.length > part => l[part] as Object?, _ => null }) case final v?) v,
+      ];
+      return values.isEmpty ? null : _mean(values);
+    }
+
+    final months = <List<String>>[];
+    final stepBars = <(String, double)>[], weightBars = <(String, double)>[], sleepBars = <(String, double)>[];
+    for (var m = 1; m <= end.month; m++) {
+      final steps = monthly('steps', m), sleep = monthly('sleep', m), weight = monthly('weight', m);
+      final hi = monthly('bp', m, part: 0), lo = monthly('bp', m, part: 1), pulse = monthly('rhr', m) ?? monthly('pulse', m);
+      if (steps != null) stepBars.add((_months[m - 1], steps));
+      if (weight != null) weightBars.add((_months[m - 1], weight));
+      if (sleep != null) sleepBars.add((_months[m - 1], sleep));
+      if ([steps, sleep, weight, hi, pulse].every((v) => v == null)) continue;
+      months.add([
+        _months[m - 1],
+        steps == null ? '' : '${steps.round()}',
+        sleep == null ? '' : _hm(sleep),
+        weight == null ? '' : _n(weight),
+        hi == null || lo == null ? '' : '${hi.round()}/${lo.round()}',
+        pulse == null ? '' : '${pulse.round()}',
+      ]);
+    }
+
+    final daily = <List<String>>[];
+    final more = <List<String>>[];
+    const others = {
+      'fat': ('Körperfett', '%'), 'lean': ('Magermasse', 'kg'), 'bone': ('Knochenmasse', 'kg'), 'water': ('Körperwasser', 'kg'),
+      'bmr': ('Grundumsatz', 'kcal'), 'spo2': ('Sauerstoff', '%'), 'temp': ('Temperatur', '°C'), 'hrv': ('HFV', 'ms'),
+      'vo2': ('VO2max', ''), 'resp': ('Atemfrequenz', '/min'),
+    };
+    for (final d in days) {
+      final row = [
+        one(health.value('steps', d)),
+        one(health.value('sleep', d), _hm),
+        one(health.value('weight', d)),
+        pair(health.value('bp', d)),
+        one(health.value('pulse', d)),
+        one(health.value('rhr', d)),
+      ];
+      if (row.any((c) => c.isNotEmpty)) daily.add([_date(d), ...row]);
+      for (final e in others.entries) {
+        if (number(health.value(e.key, d)) case final v?) more.add([_date(d), e.value.$1, '${_n(v)} ${e.value.$2}'.trim()]);
+      }
+      if (health.value('sport', d) case final List sessions) {
+        for (final s in sessions) {
+          if (s is List && s.length >= 4 && s[0] is num && s[1] is num && s[2] is num) {
+            final meters = (s[2] as num).toDouble();
+            more.add([_date(d), '${s[3]}', '${(s[1] as num).toInt() - (s[0] as num).toInt()} Min.${meters > 0 ? ', ${_n(meters / 1000)} km' : ''}']);
+          }
+        }
+      }
+      if (health.value('phases', d) case final List phases when phases.length >= 3 && phases.every((v) => v is num)) {
+        more.add([_date(d), 'Schlafphasen', 'Tief ${_hm((phases[0] as num).toDouble())}, REM ${_hm((phases[1] as num).toDouble())}, leicht ${_hm((phases[2] as num).toDouble())}']);
+      }
+    }
+
+    final own = [for (final f in findings) if (f.date.year == year) f]..sort((a, b) => a.date.compareTo(b.date));
+    final moods = [for (final e in MoodLog.all(state).reversed) if (e.day.startsWith('$year-')) e];
+    return _document('Gesundheitsakte $year', now, maxPages: 200, [
+      if (year == now.year) ...[
+        ..._cover(repo, findings, now),
+        for (final kind in [RecordKind.operation, RecordKind.vaccine, RecordKind.checkup])
+          if (HealthRecords.of(state, kind) case final list when list.isNotEmpty) ...[
+            head(kind.label),
+            _table([...kind.fields.values], [for (final r in list) [for (final k in kind.fields.keys) r[k] ?? '']]),
+          ],
+      ],
+      if (months.isNotEmpty) ...[
+        chapter('Übersicht je Monat'),
+        _table(['Monat', 'Schritte je Tag', 'Schlaf', 'Gewicht kg', 'Blutdruck', 'Puls'], months),
+        if (stepBars.isNotEmpty) _bars('Schritte je Tag, Monatsmittel', stepBars, show: (v) => '${v.round()}'),
+        if (weightBars.isNotEmpty) _bars('Gewicht (kg)', weightBars),
+        if (sleepBars.isNotEmpty) _bars('Schlaf je Nacht (Stunden)', sleepBars, show: _hm),
+      ],
+      if (own.isNotEmpty) ...[
+        chapter('Befunde'),
+        for (final f in own) ...[
+          head(f.title),
+          for (final v in f.values) line(v.text),
+          for (final t in f.text.split('\n'))
+            if (t.trim().isNotEmpty) line(t),
+        ],
+      ],
+      if (moods.isNotEmpty) ...[
+        chapter('Befinden'),
+        _table(['Tag', 'Zeit', 'Befinden', 'Notiz'], [for (final e in moods) [e.day, e.slot.label, e.mood.label, e.text]]),
+      ],
+      if (daily.isNotEmpty) ...[
+        chapter('Werte je Tag'),
+        _table(['Datum', 'Schritte', 'Schlaf', 'Gewicht', 'Blutdruck', 'Puls', 'Ruhepuls'], daily, size: 8),
+      ],
+      if (more.isNotEmpty) ...[
+        chapter('Weitere Werte und Aktivitäten'),
+        _table(['Datum', 'Art', 'Wert'], more, size: 8),
+      ],
+    ]);
   }
 
   static Future<Uint8List> verdict(String title, String text, DateTime now, {MoveRepo? repo, List<Finding> findings = const []}) => _document(title, now, [

@@ -10,6 +10,7 @@ import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/move/health_archive.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/medication.dart';
@@ -135,6 +136,7 @@ abstract class MoveService {
     await DayLogs.capture();
     // Erst lesen, dann der Abgleich der anderen Geräte, dann höchstens einmal je Woche das Resümee.
     Timer(const Duration(seconds: 30), () => unawaited(HealthCoach.maybeWeekly(repo, DateTime.now())));
+    Timer(const Duration(seconds: 45), () => unawaited(HealthArchive.auto(repo, DateTime.now())));
   }
 
   static void _hook(MoveRepo r) {

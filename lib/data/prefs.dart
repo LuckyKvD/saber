@@ -428,6 +428,9 @@ class Stows {
 
   /// Wochenresümee zur Gesundheit beim Öffnen von selbst erstellen (schickt Werte an die KI).
   final healthAutoWeekly = PlainStow('healthAutoWeekly', false, volatile: !_isOnMainIsolate);
+
+  /// Gesundheitsakte monatlich in der Ablage sichern.
+  final healthArchive = PlainStow('healthArchive', true, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);

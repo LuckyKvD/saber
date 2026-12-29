@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/move/health_archive.dart';
 import 'package:saber/components/ai_busy.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
@@ -25,6 +26,23 @@ class HealthReportsCard extends StatelessWidget {
   Future<void> _share(BuildContext context, String name, Future<Uint8List> Function(SummaryWriter? summary) build, {String? kind}) async {
     final n = await shareHealthPdf(context, '$name ${moveDateKey(now)}', build, kind: kind);
     if (n != null) note(n);
+  }
+
+  Future<void> _archive(BuildContext context) async {
+    final years = HealthArchive.years(repo, await HealthFindings.list(), now).reversed.toList();
+    if (!context.mounted) return;
+    final year = years.length == 1
+        ? years.single
+        : await showDialog<int>(
+            context: context,
+            useRootNavigator: false,
+            builder: (d) => SimpleDialog(
+              title: const Text('Welches Jahr?'),
+              children: [for (final y in years) SimpleDialogOption(onPressed: () => Navigator.pop(d, y), child: Text('$y'))],
+            ),
+          );
+    if (year == null || !context.mounted) return;
+    await _share(context, 'Gesundheitsakte $year', (_) async => HealthReportPdf.archive(repo, await HealthFindings.list(), year, now));
   }
 
   /// Nach Rückfrage fragt die KI; die Antwort wird gespeichert und als PDF angeboten.
@@ -85,6 +103,7 @@ class HealthReportsCard extends StatelessWidget {
         child: Column(
           children: [
             tile('health-export', Icons.summarize_outlined, 'Gesamtbericht', 'Alles auf einen Blick, mit Einschätzung der KI', full),
+            tile('report-archive', Icons.folder_shared_outlined, 'Gesundheitsakte weitergeben', 'Ein Jahr mit allen Werten und Befunden als PDF', () => unawaited(_archive(context))),
             tile('report-verdict', Icons.hub_outlined, 'Gesamtbeurteilung (1–2 Seiten)', 'Alle Befunde verknüpft, mit Fragen an den Arzt', () => unawaited(_verdict(context))),
             tile('report-lab', Icons.bloodtype_outlined, 'Blutbericht', 'Alle Werte im Vergleich, jeder erklärt', () => _share(context, 'Blutbericht', (ai) async => HealthReportPdf.lab(await HealthFindings.list(), now, repo: repo, summary: ai), kind: 'lab')),
             tile('report-ekg', Icons.monitor_heart_outlined, 'EKG-Bericht', 'Alle EKGs mit Erklärung der Begriffe', () => _share(context, 'EKG-Bericht', (ai) async => HealthReportPdf.ekg(await HealthFindings.list(), now, originals: HealthFindings.pdf, summary: ai), kind: 'ekg')),

@@ -19,7 +19,7 @@ class ZoomSlider extends StatelessWidget {
     child: Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _icon('zoom-out', Icons.remove, () => _set(value - 0.1)),
+      _icon('zoom-out', Icons.zoom_out, () => _set(value - 0.1)),
       SizedBox(
         width: 130,
         height: 28,
@@ -32,7 +32,7 @@ class ZoomSlider extends StatelessWidget {
           child: Slider(key: const Key('zoom-slider'), min: min, max: max, value: value.clamp(min, max).toDouble(), onChanged: _set),
         ),
       ),
-      _icon('zoom-in', Icons.add, () => _set(value + 0.1)),
+      _icon('zoom-in', Icons.zoom_in, () => _set(value + 0.1)),
       InkWell(
         key: const Key('zoom-reset'),
         onTap: () => _set(1),

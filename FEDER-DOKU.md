@@ -2811,6 +2811,13 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.
 - Bilder in Präsentationen werden beim Einfügen wie in Dokumenten verkleinert (höchstens 1920 px).
 
+## Gesundheitsakte in der Ablage
+
+- Je Jahr eine PDF „Gesundheitsakte <Jahr>“ im Ablage-Ordner „Gesundheit“: Übersicht je Monat, Befunde (Text und Werte), Befinden, Werte jedes Tages; im laufenden Jahr auch Angaben zur Person, Diagnosen, Medikamente, Impfungen. Ohne KI.
+- Läuft beim Öffnen von Feder einmal im Monat (voreingestellt an, abschaltbar unter Gesundheit → Einstellungen), nur bei entsperrter Ablage; beim ersten Mal wird zuvor bis zu zwei Jahre aus Health Connect nachgelesen. Frühere Fassungen bleiben.
+- Weitergeben: Gesundheit → Berichte → „Gesundheitsakte weitergeben“. Die geteilte Datei ist unverschlüsselt.
+- Original-PDFs der Befunde stehen nicht in der Akte; sie bleiben bei den Befunden.
+
 ## Schritte-Übersicht (Gesundheit → Schritte)
 
 - Balken für 14 Tage, 12 Wochen, 12 Monate, alle Jahre mit Werten und Monatsvergleich mit dem Vorjahr; Antippen eines Balkens zeigt Summe und Mittel je Tag. Im Tagesbild ist ein erreichtes Tagesziel grün.
