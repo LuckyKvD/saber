@@ -2793,4 +2793,4 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 
 ## Speichern unter (2.13.0)
 
-- Dokument und Tabelle haben im Menü „Speichern unter (Kopie) …“: Name und Ordner wählen, die Kopie liegt in der Ablage. Das offene Original bleibt unverändert geöffnet.
+- Dokument und Tabelle haben im Menü „Speichern unter (Kopie) …“: Name und Zielort selbst wählen: in der Ablage (Ordner nach Wahl, verschlüsselt) oder an einem anderen Ort über den Android-Dialog (Word bzw. Excel, unverschlüsselt). Das offene Original bleibt unverändert geöffnet.

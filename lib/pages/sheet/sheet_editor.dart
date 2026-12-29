@@ -2421,7 +2421,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _toggleFilter();
       case 'saveas':
         _commit();
-        unawaited(saveCopyAs(context, title: _title, kind: FederKind.sheet, bytes: Uint8List.fromList(utf8.encode(_wb!.toJsonString()))));
+        unawaited(saveCopyAs(context, title: _title, kind: FederKind.sheet, bytes: Uint8List.fromList(utf8.encode(_wb!.toJsonString())), outside: () => XlsxExport.build(_wb!)));
       case 'image':
         unawaited(_insertImage());
       case 'valid':

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -314,35 +315,50 @@ Future<void> openAblageFile(BuildContext context, AblageDoc d) => editAblageDoc(
   openEditor: (path) => openFederEditor(context, d.name, path),
 );
 
-/// „Speichern unter“: fragt Name und Ordner und legt [bytes] als neue Datei in die Ablage.
-/// Das offene Dokument bleibt, wie es ist; die Kopie lässt sich über die Meldung öffnen.
-Future<void> saveCopyAs(BuildContext context, {required String title, required FederKind kind, required Uint8List bytes}) async {
+/// „Speichern unter“: fragt Name und Zielort. In der Ablage liegt [bytes] verschlüsselt im
+/// gewählten Ordner; an jedem anderen Ort (Gerät, SD-Karte, Cloud) entsteht über den
+/// Android-Dialog eine Word- bzw. Excel-Datei aus [outside]. Das offene Original bleibt.
+Future<void> saveCopyAs(BuildContext context, {required String title, required FederKind kind, required Uint8List bytes, required Uint8List Function() outside}) async {
+  final ext = kind == FederKind.sheet ? '.xlsx' : '.docx';
   var name = '$title (Kopie)';
-  final chosen = await showDialog<String>(
+  final chosen = await showDialog<({String name, bool ablage})>(
     useRootNavigator: false,
     context: context,
     builder: (x) => AlertDialog(
       title: const Text('Speichern unter'),
-      content: TextFormField(
-        key: const Key('save-as-name'),
-        initialValue: name,
-        autofocus: true,
-        contextMenuBuilder: federContextMenu,
-        decoration: const InputDecoration(labelText: 'Name der Kopie'),
-        onChanged: (v) => name = v,
-        onFieldSubmitted: (v) => Navigator.pop(x, v),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextFormField(
+            key: const Key('save-as-name'),
+            initialValue: name,
+            autofocus: true,
+            contextMenuBuilder: federContextMenu,
+            decoration: const InputDecoration(labelText: 'Name der Kopie'),
+            onChanged: (v) => name = v,
+          ),
+          const SizedBox(height: 12),
+          Text('Außerhalb der Ablage entsteht eine unverschlüsselte $ext-Datei.'),
+        ],
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('save-as-ok'), onPressed: () => Navigator.pop(x, name), child: const Text('Ordner wählen …')),
+        TextButton(key: const Key('save-as-outside'), onPressed: () => Navigator.pop(x, (name: name, ablage: false)), child: const Text('Anderer Ort …')),
+        FilledButton(key: const Key('save-as-ok'), onPressed: () => Navigator.pop(x, (name: name, ablage: true)), child: const Text('In der Ablage …')),
       ],
     ),
   );
-  final clean = chosen?.trim().replaceAll(RegExp(r'[\\/]'), '_') ?? '';
+  final clean = chosen?.name.trim().replaceAll(RegExp(r'[\\/]'), '_') ?? '';
   if (clean.isEmpty || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   try {
+    if (!chosen!.ablage) {
+      final path = await FilePicker.saveFile(fileName: '$clean$ext', bytes: outside());
+      if (path != null) messenger.showSnackBar(SnackBar(content: Text('„$clean$ext“ ist gespeichert.')));
+      return;
+    }
     final saved = await saveIntoAblage(context, '$clean${kind.extension}', bytes, start: kind == FederKind.sheet ? 'Tabellen' : 'Dokumente');
     if (saved != null) announceAblageFile(messenger, navigator, saved);
   } on Object catch (e) {

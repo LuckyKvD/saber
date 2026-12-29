@@ -450,7 +450,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _syncDoc();
     try {
       if (what == 'template') return _saveAsTemplate();
-      if (what == 'saveas') return await saveCopyAs(context, title: _title, kind: FederKind.doc, bytes: _doc.toBytes());
+      if (what == 'saveas') return await saveCopyAs(context, title: _title, kind: FederKind.doc, bytes: _doc.toBytes(), outside: () => DocxExport.bytes(_doc));
       var withInk = true;
       if (what == 'pdf' && _doc.hasInk) {
         final choice = await showDialog<bool>(useRootNavigator: false, 
