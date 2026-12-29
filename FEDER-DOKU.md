@@ -2827,7 +2827,13 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Handschrift (mindestens zur Hälfte im Kästchen) und Textfelder darin wandern beim Verschieben, Vergrößern und Anordnen mit.
 - Mit „Fertig“ schreibt der Stift normal in die Kästchen. 
 - Gespeichert je Seite unter `mm`. Ältere Versionen zeigen die Mindmap nicht und entfernen sie beim Speichern der Notiz: auf allen Geräten dieselbe Version installieren.
+- Seitenwechsel: Kästchen oder den Griff oben links auf eine andere Seite ziehen und loslassen, oder „Seite davor/danach“. Es zieht immer alles Verbundene samt Handschrift und Textfeldern um.
 - Getippter Text in Kästchen wird von der Suche nicht erfasst.
+
+## Anrufbildschirm: Männchen und Bild des Anrufers
+
+- Männchen: Standard 18 % der Bildschirmhöhe (Regler 8 bis 40 %, frühere Einstellung gilt nicht mehr); es bleibt unter Bild, Name und Nummer.
+- Das Bild des Anrufers ist doppelt so groß (208 dp), auf niedrigen Bildschirmen kleiner, damit die Knöpfe sichtbar bleiben.
 
 ## Präsentationen auf Tablets
 

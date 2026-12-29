@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/mind_map.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/tools/select.dart';
@@ -33,6 +34,12 @@ class MindController extends ChangeNotifier {
   }
 
   EditorPage? page;
+
+  /// Alle Seiten der Notiz, für den Wechsel auf eine andere.
+  List<EditorPage> Function()? pages;
+
+  /// Ein Seitenwechsel wurde ausgeführt (beide Seiten in einem Schritt).
+  void Function(HistoricMind change)? onTransfer;
 
   /// Das zuletzt gewählte Kästchen; [marked] enthält es und alle weiteren.
   int? selected;
@@ -160,6 +167,97 @@ class MindController extends ChangeNotifier {
     p.redrawStrokes();
   }
 
+  /// Mitte der gerade gezogenen Kästchen.
+  Offset? get dragCenter {
+    final m = page?.mind;
+    if (m == null || _before == null || _rects.isEmpty) return null;
+    final rects = [for (final id in _rects.keys) ?m.node(id)?.rect];
+    return rects.skip(1).fold(rects.first, (a, r) => a.expandToInclude(r)).center;
+  }
+
+  /// Liegt [point] (auf der Seite [from]) auf einer anderen Seite? Dann diese und der Punkt darauf.
+  (EditorPage, Offset)? _pageAt(EditorPage from, Offset point) {
+    final box = from.renderBox;
+    if (box == null || !box.attached || (Offset.zero & from.size).contains(point)) return null;
+    final global = box.localToGlobal(point);
+    for (final other in pages?.call() ?? const <EditorPage>[]) {
+      final to = other.renderBox;
+      if (identical(other, from) || to == null || !to.attached) continue;
+      final local = to.globalToLocal(global);
+      if ((Offset.zero & other.size).contains(local)) return (other, local);
+    }
+    return null;
+  }
+
+  /// Ende eines Verschiebens: Wurde auf eine andere Seite gezogen, zieht die ganze Mindmap um.
+  void endMove() {
+    final p = page, center = dragCenter;
+    if (p == null || center == null) return end();
+    final target = _pageAt(p, center);
+    if (target == null) return end();
+    final ids = _rects.keys.toSet();
+    final start = _rects.values.skip(1).fold(_rects.values.first, (a, r) => a.expandToInclude(r)).center;
+    drag((r) => r);
+    _before = null;
+    transfer(p, target.$1, ids, target.$2 - start);
+  }
+
+  /// Verschiebt die gewählte Mindmap eine Seite zurück (-1) oder weiter (1).
+  void toNeighbour(int step) {
+    final p = page, all = pages?.call();
+    if (p == null || all == null || marked.isEmpty) return;
+    final at = all.indexOf(p) + step;
+    if (at < 0 || at >= all.length) return;
+    transfer(p, all[at], {...marked}, Offset.zero);
+  }
+
+  /// Zieht alles, was mit [ids] verbunden ist, samt Handschrift und Textfeldern von [from] nach [to].
+  void transfer(EditorPage from, EditorPage to, Set<int> ids, Offset shift) {
+    final m = from.mind, index = pages?.call().indexOf(to) ?? -1;
+    if (m == null || index < 0 || identical(from, to)) return;
+    final all = m.connected(ids);
+    start(from, all);
+    _before = null;
+    final ink = _ink, inkFrom = _inkFrom, boxes = _boxes;
+    final part = m.part(all);
+    final sourceBefore = m.toJson(), targetBefore = to.mind?.toJson();
+    all.forEach(m.remove);
+    final target = to.mind ??= MindMap(kind: part.kind);
+    if (target.isEmpty) target.kind = part.kind;
+    final numbers = target.insert(part, shift, to.size);
+    final first = part.nodes.first;
+    final offset = target.node(numbers[first.id]!)!.rect.topLeft - first.rect.topLeft;
+
+    final added = <Stroke>[];
+    for (var i = 0; i < ink.length; i++) {
+      from.strokes.remove(ink[i]);
+      final copy = MindMap.moved(ink[i], inkFrom[i], inkFrom[i].shift(offset))..pageIndex = index;
+      to.insertStroke(copy);
+      added.add(copy);
+    }
+    final put = <(FreeTextBox, Rect)>[];
+    for (final (box, rect) in boxes) {
+      from.textBoxes.remove(box);
+      box.rect = rect.shift(offset);
+      to.textBoxes.add(box);
+      put.add((box, box.rect));
+    }
+    onTransfer?.call(
+      HistoricMind(
+        page: from,
+        before: sourceBefore,
+        after: m.toJson(),
+        removed: ink,
+        added: const [],
+        taken: boxes,
+        other: HistoricMind(page: to, before: targetBefore, after: target.toJson(), removed: const [], added: added, put: put),
+      ),
+    );
+    from.redrawStrokes();
+    to.redrawStrokes();
+    mark(to, numbers.values.toSet());
+  }
+
   void end() {
     final p = page, before = _before;
     _before = null;
@@ -274,8 +372,13 @@ class MindLayer extends StatelessWidget {
                     onPanUpdate: (d) {
                       _travel += d.delta;
                       c.drag((r) => r.shift(_travel));
+                      _showGhost(context, c);
                     },
-                    onPanEnd: (_) => c.end(),
+                    onPanEnd: (_) {
+                      _hideGhost();
+                      c.endMove();
+                    },
+                    onPanCancel: _hideGhost,
                   ),
                 ),
               if (selected != null && c.marked.length == 1) ...[
@@ -311,6 +414,26 @@ class MindLayer extends StatelessWidget {
                   onEnd: c.end,
                 ),
               ],
+              // Das ganze Gebilde verschieben, auch auf eine andere Seite.
+              _knob(
+                'mind-move-all',
+                m.bounds.topLeft - const Offset(36, 36),
+                Icons.open_with,
+                onStart: () {
+                  c.mark(page, {for (final n in m.nodes) n.id});
+                  c.start(page, c.marked);
+                  _travel = Offset.zero;
+                },
+                onUpdate: (delta) {
+                  _travel += delta;
+                  c.drag((r) => r.shift(_travel));
+                  _showGhost(context, c);
+                },
+                onEnd: () {
+                  _hideGhost();
+                  c.endMove();
+                },
+              ),
               // Das ganze Gebilde größer oder kleiner ziehen.
               _knob(
                 'mind-resize-all',
@@ -334,6 +457,48 @@ class MindLayer extends StatelessWidget {
         );
       },
     );
+  }
+
+  static OverlayEntry? _ghost;
+
+  static void _hideGhost() {
+    _ghost?.remove();
+    _ghost?.dispose();
+    _ghost = null;
+  }
+
+  /// Außerhalb der Seite läge das Gezogene hinter dem Nachbarblatt: dann ein Abbild obenauf zeigen.
+  void _showGhost(BuildContext context, MindController c) {
+    _hideGhost();
+    final center = c.dragCenter, m = page.mind;
+    final box = context.findRenderObject();
+    if (center == null || m == null || box is! RenderBox || (Offset.zero & page.size).contains(center)) return;
+    final overlay = Overlay.maybeOf(context);
+    final over = overlay?.context.findRenderObject();
+    if (overlay == null || over is! RenderBox) return;
+    final part = m.part(c.marked);
+    if (part.isEmpty) return;
+    final bounds = part.bounds;
+    for (final n in part.nodes) {
+      n.rect = n.rect.shift(-bounds.topLeft);
+    }
+    final at = over.globalToLocal(box.localToGlobal(bounds.topLeft));
+    final scale = (box.localToGlobal(const Offset(1, 0)) - box.localToGlobal(Offset.zero)).distance;
+    _ghost = OverlayEntry(
+      builder: (_) => Positioned(
+        left: at.dx,
+        top: at.dy,
+        width: bounds.width * scale,
+        height: bounds.height * scale,
+        child: IgnorePointer(
+          child: FittedBox(
+            fit: BoxFit.fill,
+            child: SizedBox(width: bounds.width, height: bounds.height, child: CustomPaint(painter: MindPainter(part.toJson(), const {}))),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_ghost!);
   }
 
   static Offset _travel = Offset.zero;
@@ -688,6 +853,8 @@ class MindBar extends StatelessWidget {
                 _lines(page!),
               ],
               if (node != null && page != null) ...[
+                button('mind-page-up', Icons.arrow_upward, 'Seite davor', () => controller.toNeighbour(-1)),
+                button('mind-page-down', Icons.arrow_downward, 'Seite danach', () => controller.toNeighbour(1)),
                 button('mind-copy', Icons.copy, 'Kopieren', controller.copy),
                 button('mind-copy-branch', Icons.account_tree_outlined, 'Ast kopieren', () => controller.copy(branch: true)),
                 button('mind-edit-text', Icons.text_fields, 'Text', () => unawaited(editMindText(context, controller, page, node.id))),

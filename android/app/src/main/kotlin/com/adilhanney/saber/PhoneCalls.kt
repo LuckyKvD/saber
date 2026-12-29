@@ -141,13 +141,13 @@ object PhoneCalls {
         return null
     }
 
-    /** Lädt ein Bild höchstens etwa 400 Pixel groß (Speicher schonen). */
+    /** Lädt ein Bild höchstens etwa 700 Pixel groß (Speicher schonen). */
     private fun decodeSmall(ctx: Context, uri: Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longest / (sample * 2) >= 400) sample *= 2
+        while (longest / (sample * 2) >= 700) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
     }

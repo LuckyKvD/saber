@@ -1,3 +1,4 @@
+import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/components/canvas/mind_layer.dart';
 import 'package:sbn/tool_id.dart';
@@ -208,5 +209,35 @@ void main() {
     mind.paste(page, 0);
     expect(page.strokes, hasLength(2));
     expect(page.mind!.nodes, hasLength(3));
+  });
+
+  test('Mindmap zieht als Ganzes mit Handschrift auf die nächste Seite', () {
+    final first = EditorPage(width: 1000, height: 1400), second = EditorPage(width: 1000, height: 1400);
+    HistoricMind? moved;
+    final mind = MindController(record: (_, _, _, _, _) {})
+      ..editing = true
+      ..pages = (() => [first, second])
+      ..onTransfer = (change) => moved = change;
+    mind.change(first, (m) {
+      final a = m.add(const Rect.fromLTWH(100, 100, 200, 100));
+      final b = m.add(const Rect.fromLTWH(500, 400, 200, 100));
+      m.edges.add(MindEdge(a.id, b.id));
+    });
+    first.insertStroke(Stroke(
+      color: Colors.black,
+      pressureEnabled: true,
+      options: StrokeOptions(),
+      pageIndex: 0,
+      page: const HasSize(Size(1000, 1400)),
+      toolId: ToolId.fountainPen,
+    )..points.addAll([PointVector(520, 420, 0.5), PointVector(540, 440, 0.5)]));
+    mind.select(first, 1);
+    mind.toNeighbour(1);
+    expect(first.mind!.nodes, isEmpty);
+    expect(second.mind!.nodes, hasLength(2));
+    expect(second.mind!.edges, hasLength(1));
+    expect(first.strokes, isEmpty);
+    expect(second.strokes.single.pageIndex, 1);
+    expect(moved!.reverse().other!.added, isEmpty);
   });
 }

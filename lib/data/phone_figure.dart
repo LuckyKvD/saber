@@ -53,11 +53,11 @@ class PhoneFigure extends ChangeNotifier {
   /// Das Männchen ist einsatzbereit (Bogen „anruf“ da).
   bool get ready => _sheets.contains('anruf');
 
-  /// Größe des laufenden Männchens in Prozent der Bildschirmhöhe (Standard 42). Kotlin liest die Datei beim Anruf.
-  static const sizeFile = 'phone_figure_size.txt';
-  static const sizeMin = 20;
-  static const sizeMax = 80;
-  static const sizeDefault = 42;
+  /// Größe des laufenden Männchens in Prozent der Bildschirmhöhe (Standard 18). Kotlin liest die Datei beim Anruf.
+  static const sizeFile = 'phone_figure_size_v2.txt';
+  static const sizeMin = 8;
+  static const sizeMax = 40;
+  static const sizeDefault = 18;
 
   static Future<int> readSize() async {
     try {

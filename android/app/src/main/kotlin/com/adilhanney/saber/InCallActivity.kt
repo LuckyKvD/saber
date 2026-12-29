@@ -84,7 +84,7 @@ class InCallActivity : Activity() {
         }
         root.addView(spacer())
         avatarHolder = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(104), dp(104)).also { it.gravity = Gravity.CENTER_HORIZONTAL }
+            layoutParams = LinearLayout.LayoutParams(dp(avatarDp()), dp(avatarDp())).also { it.gravity = Gravity.CENTER_HORIZONTAL }
         }
         root.addView(avatarHolder)
         tvName = text(32f, Color.WHITE, true).also { it.maxLines = 2 }
@@ -114,10 +114,15 @@ class InCallActivity : Activity() {
         }
         container.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // Telefon-Männchen (nur wenn Bilder geladen sind): liegt über allem, lässt Berührungen durch.
-        figure = PhoneFigureLayer(this, container)
+        figure = PhoneFigureLayer(this, container, top = {
+            listOf(tvName, tvNumber, tvState, tvSim, tvBt, tvTyped).filter { it.visibility == View.VISIBLE }.maxOf { it.bottom }
+        })
         setContentView(container)
         render()
     }
+
+    /** Bild des Anrufers: groß, aber auf niedrigen Bildschirmen (quer) nur so groß, dass die Knöpfe bleiben. */
+    private fun avatarDp() = (resources.configuration.screenHeightDp * 26 / 100).coerceIn(104, 208)
 
     private fun spacer() = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -246,7 +251,7 @@ class InCallActivity : Activity() {
         if (avatarKey != lastName) {
             lastName = avatarKey
             avatarHolder.removeAllViews()
-            avatarHolder.addView(PhoneUi.avatar(this, name, 104, photo))
+            avatarHolder.addView(PhoneUi.avatar(this, name, avatarDp(), photo))
         }
         tvName.text = name
         tvNumber.text = if (num != null && num != name) num else ""

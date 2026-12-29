@@ -953,23 +953,7 @@ class EditorState extends State<Editor> {
         quill.controller.redo();
 
       case (final HistoricMind historic):
-        historic.page.mind = MindMap.fromJson(historic.before);
-        final strokes = historic.page.strokes;
-        // Paarweise zurücktauschen; Eingefügtes verschwindet, Entferntes kommt wieder.
-        for (var i = 0; i < historic.added.length || i < historic.removed.length; i++) {
-          final at = i < historic.added.length ? strokes.indexOf(historic.added[i]) : -1;
-          if (i >= historic.removed.length) {
-            if (at >= 0) strokes.removeAt(at);
-          } else if (at >= 0) {
-            strokes[at] = historic.removed[i];
-          } else {
-            historic.page.insertStroke(historic.removed[i]);
-          }
-        }
-        for (final (box, before, _) in historic.boxes) {
-          box.rect = before;
-        }
-        historic.page.redrawStrokes();
+        _undoMind(historic);
         _mind.clear();
 
       case (final HistoricTextBoxAdd historic):
@@ -1120,13 +1104,59 @@ class EditorState extends State<Editor> {
 
   static const changePageThreshold = 50.0;
 
+  /// Nimmt eine Mindmap-Änderung zurück, bei einem Seitenwechsel auf beiden Seiten.
+  void _undoMind(HistoricMind historic) {
+    final page = historic.page;
+    page.mind = MindMap.fromJson(historic.before);
+    // Paarweise zurücktauschen; Eingefügtes verschwindet, Entferntes kommt wieder.
+    for (var i = 0; i < historic.added.length || i < historic.removed.length; i++) {
+      final at = i < historic.added.length ? page.strokes.indexOf(historic.added[i]) : -1;
+      if (i >= historic.removed.length) {
+        if (at >= 0) page.strokes.removeAt(at);
+      } else if (at >= 0) {
+        page.strokes[at] = historic.removed[i];
+      } else {
+        page.insertStroke(historic.removed[i]);
+      }
+    }
+    // Die Seite kann inzwischen eine andere Nummer haben.
+    final index = coreInfo.pages.indexOf(page);
+    if (index >= 0) {
+      for (final stroke in page.strokes) {
+        stroke.pageIndex = index;
+      }
+    }
+    for (final (box, before, _) in historic.boxes) {
+      box.rect = before;
+    }
+    for (final (box, _) in historic.put) {
+      page.textBoxes.remove(box);
+    }
+    for (final (box, rect) in historic.taken) {
+      box.rect = rect;
+      if (!page.textBoxes.contains(box)) page.textBoxes.add(box);
+    }
+    page.redrawStrokes();
+    final other = historic.other;
+    if (other != null) _undoMind(other);
+  }
+
   late final MindController _mind = MindController(
     record: (page, before, removed, added, boxes) {
       history.recordChange(HistoricMind(page: page, before: before, after: page.mind?.toJson(), removed: removed, added: added, boxes: boxes));
       autosaveAfterDelay();
       if (mounted) setState(() {});
     },
-  );
+  )
+    ..pages = (() => coreInfo.pages)
+    ..onTransfer = (change) {
+      history.recordChange(change);
+      // Hinter der neuen Seite wieder eine leere anhängen.
+      final to = change.other == null ? -1 : coreInfo.pages.indexOf(change.other!.page);
+      if (to >= 0) createPage(to);
+      autosaveAfterDelay();
+      if (mounted) setState(() {});
+    };
 
   void _toggleMind() {
     if (coreInfo.readOnly || coreInfo.pages.isEmpty) return;

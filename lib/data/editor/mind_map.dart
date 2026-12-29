@@ -233,6 +233,19 @@ class MindMap {
     edges: [for (final e in edges) if (ids.contains(e.from) && ids.contains(e.to)) e.between(e.from, e.to)],
   );
 
+  /// Alle Kästchen, die mit [ids] direkt oder über andere verbunden sind, samt [ids].
+  Set<int> connected(Iterable<int> ids) {
+    final seen = <int>{...ids}, open = [...ids];
+    while (open.isNotEmpty) {
+      final at = open.removeLast();
+      for (final e in edges) {
+        if (e.from == at && seen.add(e.to)) open.add(e.to);
+        if (e.to == at && seen.add(e.from)) open.add(e.from);
+      }
+    }
+    return seen;
+  }
+
   /// Ein Kästchen samt allem, was darunter hängt.
   Set<int> branch(int id) {
     final seen = <int>{id}, open = [id];

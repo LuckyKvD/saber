@@ -23,10 +23,16 @@ import java.io.File
  * Bogen „szene“ (optional): sechs Bilder, die der Reihe nach gespielt werden, wenn das Männchen stehen bleibt.
  * Klingelt es, wippt die Figur oben mittig im Bild. Im Gespräch streift sie in Etappen über den ganzen Bildschirm
  * (zufällige Ziele, dazwischen kurze Pausen), verlässt ihn aber nie; jede zweite Pause spielt die Szene.
- * Größe: Schieberegler in den Einstellungen (Prozent der Bildschirmhöhe); mit scale < 1 (Leiste über anderen Apps)
+ * Größe: Schieberegler in den Einstellungen (Prozent der Bildschirmhöhe); die Figur bleibt unter Bild und Name; mit scale < 1 (Leiste über anderen Apps)
  * kleiner, aber nie winzig. Berührungen gehen durch die Figur hindurch.
  */
-class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout, private val scale: Float = 1f) {
+class PhoneFigureLayer(
+    private val ctx: Context,
+    private val parent: FrameLayout,
+    private val scale: Float = 1f,
+    /** Oberkante des erlaubten Bereichs: darüber stehen Bild und Name, die frei bleiben. */
+    private val top: () -> Int = { 0 },
+) {
     private val handler = Handler(Looper.getMainLooper())
     private val rnd = java.util.Random()
     private var frames: List<Bitmap>? = null
@@ -34,7 +40,7 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
     private var restIndex = 1
     private var inScene = false
     private var stops = 0
-    private var percent = 42
+    private var percent = 18
     private var loaded = false
     private var image: ImageView? = null
     private var mode = 0 // 0 aus, 1 klingelt, 2 Gespräch
@@ -85,7 +91,7 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         img.scaleX = 1f
         if (m == 1) {
             posX = (areaW() - w) / 2f
-            posY = (areaH() - h) * 0.3f
+            posY = top().toFloat()
         } else {
             posX = rnd.nextFloat() * maxOf(0f, areaW() - w.toFloat())
             posY = rnd.nextFloat() * maxOf(0f, areaH() - h.toFloat())
@@ -123,11 +129,11 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
 
     private fun areaH(): Int = if (parent.height > 0) parent.height else ctx.resources.displayMetrics.heightPixels
 
-    /** Figurgröße: Prozent der Höhe (mit scale < 1 kleiner, aber mindestens 16 %), nie größer als der Bildschirm. */
+    /** Figurgröße: Prozent der Höhe (mit scale < 1 kleiner, aber mindestens 10 %), nie größer als der Bildschirm. */
     private fun size(): Pair<Int, Int> {
         val f = frames!![0]
         var p = percent * scale
-        if (scale < 1f) p = maxOf(p, 16f)
+        if (scale < 1f) p = maxOf(p, 10f)
         var h = maxOf((areaH() * p / 100f).toInt(), PhoneUi.dp(ctx, 60))
         var w = (h * f.width.toFloat() / f.height).toInt()
         if (w > areaW()) {
@@ -137,12 +143,12 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         return Pair(w, h)
     }
 
-    /** Größe aus der Einstellung (Prozent der Bildschirmhöhe, 20 bis 80), Standard 42. */
+    /** Größe aus der Einstellung (Prozent der Bildschirmhöhe, 8 bis 40), Standard 18. */
     private fun applySize() {
         percent = try {
-            File(ctx.filesDir, "phone_figure_size.txt").readText().trim().toInt().coerceIn(20, 80)
+            File(ctx.filesDir, "phone_figure_size_v2.txt").readText().trim().toInt().coerceIn(8, 40)
         } catch (_: Throwable) {
-            42
+            18
         }
         val img = image ?: return
         val (w, h) = size()
@@ -154,7 +160,8 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         val img = image ?: return
         val (w, h) = size()
         posX = posX.coerceIn(0f, maxOf(0f, areaW() - w.toFloat()))
-        posY = posY.coerceIn(0f, maxOf(0f, areaH() - h.toFloat()))
+        val low = maxOf(0f, areaH() - h.toFloat())
+        posY = posY.coerceIn(minOf(top().toFloat(), low), low)
         img.translationX = posX
         img.translationY = posY + bob
     }
@@ -172,7 +179,8 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         var tries = 0
         do {
             tx = rnd.nextFloat() * maxX
-            ty = rnd.nextFloat() * maxY
+            val minY = minOf(top().toFloat(), maxY)
+            ty = minY + rnd.nextFloat() * (maxY - minY)
             tries++
         } while (tries < 8 && Math.hypot((tx - posX).toDouble(), (ty - posY).toDouble()) < minDist)
         val dist = Math.hypot((tx - posX).toDouble(), (ty - posY).toDouble()).toFloat()
