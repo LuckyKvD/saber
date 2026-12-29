@@ -148,9 +148,9 @@ Future<void> _into(BuildContext context, List<UseFile> files, FederKind kind) as
     target.doc!,
     openEditor: (path) async {
       if (kind == FederKind.doc) {
-        final doc = await FederDoc.load(path);
+        final doc = await Documents.load(path);
         await _fillDoc(doc, files);
-        await FederDoc.save(path, doc);
+        await Documents.save(path, doc);
       } else {
         final wb = await Sheets.load(path);
         await _fillSheet(wb, files);
