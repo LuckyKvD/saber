@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/components/scroll_actions.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +61,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
       await ContactBackup.cleanOld(dir);
       final file = File('${dir.path}/${ContactBackup.fileName(DateTime.now())}');
       await file.writeAsString(text);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+      await shareOrMail(context, ShareParams(files: [XFile(file.path)]));
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Sicherung fehlgeschlagen: $e')));
     } finally {

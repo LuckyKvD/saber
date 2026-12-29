@@ -1,3 +1,4 @@
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
@@ -670,7 +671,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     final u = _url;
     if (u.isEmpty) return;
     final title = _t.title.trim();
-    await SharePlus.instance.share(ShareParams(text: title.isEmpty ? u : '$title\n$u'));
+    await shareOrMail(context, ShareParams(text: title.isEmpty ? u : '$title\n$u'));
   }
 
   /// Drucken oder als PDF sichern: der aktuelle Seiteninhalt wird als HTML an den Druckdienst übergeben.

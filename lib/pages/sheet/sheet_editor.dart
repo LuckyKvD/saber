@@ -1,3 +1,4 @@
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
@@ -4009,7 +4010,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final file = File('${tmp.path}/$safe.${ods ? 'ods' : 'xlsx'}');
       await file.writeAsBytes(bytes, flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+      await shareOrMail(context, ShareParams(files: [XFile(file.path)]));
     } catch (e) {
       _snack('Export fehlgeschlagen: $e');
     }

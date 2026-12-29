@@ -1,3 +1,4 @@
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/components/launcher/quick_app.dart';
 import 'package:saber/components/settings/quick_app_tile.dart';
@@ -415,7 +416,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     try {
                       final file = await Backup.create();
                       messenger.hideCurrentSnackBar();
-                      await SharePlus.instance.share(
+                      await shareOrMail(context, 
                         ShareParams(files: [XFile(file.path)]),
                       );
                     } catch (e) {
@@ -443,7 +444,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     try {
                       final file = await Backup.create(lastDays: 7);
                       messenger.hideCurrentSnackBar();
-                      await SharePlus.instance.share(
+                      await shareOrMail(context, 
                         ShareParams(files: [XFile(file.path)]),
                       );
                     } catch (e) {

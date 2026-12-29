@@ -1,3 +1,4 @@
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/birthdays/birthday_service.dart';
 import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/mood_notice.dart';
@@ -867,6 +868,7 @@ class const App({super.key}) extends StatefulWidget {
       builder: (d) => SimpleDialog(
         title: Text(paths.length == 1 ? p.basename(paths.single) : '${paths.length} Dateien', maxLines: 2, overflow: TextOverflow.ellipsis),
         children: [
+          ListTile(key: const Key('shared-mail'), leading: const Icon(Icons.mail_outline), title: const Text('Per E-Mail senden'), onTap: () => Navigator.pop(d, 'mail')),
           ListTile(key: const Key('shared-ablage'), leading: const Icon(Icons.folder_copy_outlined), title: const Text('In die Ablage (Eingang)'), onTap: () => Navigator.pop(d, 'ablage')),
           ListTile(key: const Key('shared-event'), leading: const Icon(Icons.event), title: const Text('An einen Termin hängen'), onTap: () => Navigator.pop(d, 'event')),
           ListTile(key: const Key('shared-task'), leading: const Icon(Icons.task_alt), title: const Text('An eine Aufgabe hängen'), onTap: () => Navigator.pop(d, 'task')),
@@ -874,7 +876,9 @@ class const App({super.key}) extends StatefulWidget {
       ),
     );
     if (what == null || !context.mounted) return;
-    if (what == 'ablage') {
+    if (what == 'mail') {
+      await mailFiles(context, paths);
+    } else if (what == 'ablage') {
       await receiveSharedFiles(context, paths, show: showAblage);
     } else {
       await attachShared(context, paths, task: what == 'task');
@@ -925,6 +929,7 @@ class const App({super.key}) extends StatefulWidget {
           builder: (d) => SimpleDialog(
             title: Text(p.basename(filePath), maxLines: 2, overflow: TextOverflow.ellipsis),
             children: [
+              ListTile(key: const Key('shared-pdf-mail'), leading: const Icon(Icons.mail_outline), title: const Text('Per E-Mail senden'), onTap: () => Navigator.pop(d, 'mail')),
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
               ...findingTiles(d, 'shared-pdf'),
@@ -938,6 +943,11 @@ class const App({super.key}) extends StatefulWidget {
           ),
         );
         if (what == null) return;
+        if (what == 'mail') {
+          final c8 = kinoNavigatorKey.currentContext;
+          if (c8 != null && c8.mounted) await mailFiles(c8, [filePath]);
+          return;
+        }
         if (findingChoice(what) case final kind?) {
           final bytes = await File(filePath).readAsBytes();
           final c6 = kinoNavigatorKey.currentContext;

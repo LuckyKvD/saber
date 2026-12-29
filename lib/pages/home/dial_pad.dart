@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/components/dock/feder_dock.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:share_plus/share_plus.dart';
@@ -623,7 +624,7 @@ class _DialPadState extends State<_DialPad> {
               title: const Text('Nummer teilen'),
               onTap: () async {
                 Navigator.of(ctx).pop();
-                await SharePlus.instance.share(ShareParams(text: e.number));
+                await shareOrMail(context, ShareParams(text: e.number));
               },
             ),
             if (e.number.isNotEmpty)

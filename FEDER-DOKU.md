@@ -2776,3 +2776,9 @@ Alle Befunde (Blutwerte, EKG, Arztbericht), auch noch nicht beurteilte, stehen z
 ## Schreibmodus (2.13.0)
 
 Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchindex und der Ablage-Abgleich im Takt. Die Bildschirm-Figur bleibt. Beim Schließen läuft alles weiter.
+
+## Teilen oder per E-Mail (2.13.0)
+
+- Vor dem Teilen aus Feder fragt ein Fenster: „Per E-Mail senden“ (neue Mail mit Anhang) oder „Teilen …“. Ohne Mailkonto wird nicht gefragt.
+- Wird aus einer anderen App an Feder geteilt, steht „Per E-Mail senden“ in der Auswahl; ebenso beim Öffnen einer PDF mit Feder.
+- Ausnahmen: die Gesamtsicherung und die Sicherung beim Auflösen der Kontakte. Beide müssen nachweislich gespeichert sein.

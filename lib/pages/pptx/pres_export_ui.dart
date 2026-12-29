@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_export.dart';
@@ -177,7 +178,7 @@ abstract class PresFiles {
       final tmp = await getTemporaryDirectory();
       final file = File('${tmp.path}/$safe.$what');
       await file.writeAsBytes(bytes, flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+      await shareOrMail(context, ShareParams(files: [XFile(file.path)]));
     } catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('Export fehlgeschlagen: $e')));
     }

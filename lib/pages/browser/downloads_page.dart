@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
@@ -39,7 +40,7 @@ class BrowserDownloadsPage extends StatelessWidget {
           }
         }
       case 'share':
-        if (f != null) await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+        if (f != null) await shareOrMail(context, ShareParams(files: [XFile(f.path)]));
       case 'print':
         if (f != null) {
           final bytes = await f.readAsBytes();

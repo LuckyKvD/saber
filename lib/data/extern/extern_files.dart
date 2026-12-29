@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/pages/mail/mail_send_file.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
@@ -280,6 +281,7 @@ class ExternalFiles with WidgetsBindingObserver {
           builder: (d) => SimpleDialog(
             title: Text(info.name, maxLines: 2, overflow: TextOverflow.ellipsis),
             children: [
+              ListTile(key: const Key('extern-pdf-mail'), leading: const Icon(Icons.mail_outline), title: const Text('Per E-Mail senden'), onTap: () => Navigator.pop(d, 'mail')),
               ListTile(key: const Key('extern-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, dann dort öffnen'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('extern-pdf-view'), leading: const Icon(Icons.visibility_outlined), title: const Text('Nur ansehen'), subtitle: const Text('Bleibt am Originalort, nicht in der Lesestube'), onTap: () => Navigator.pop(d, 'view')),
               ...findingTiles(d, 'extern-pdf'),
@@ -288,6 +290,12 @@ class ExternalFiles with WidgetsBindingObserver {
           ),
         );
         if (what == null) return;
+        if (what == 'mail') {
+          final bytes = await PdfLabNative.read(info.uri);
+          final c5 = kinoNavigatorKey.currentContext;
+          if (c5 != null && c5.mounted) await sendFileByMail(c5, info.name, bytes);
+          return;
+        }
         if (findingChoice(what) case final kind?) {
           final bytes = await PdfLabNative.read(info.uri);
           final c3 = kinoNavigatorKey.currentContext;

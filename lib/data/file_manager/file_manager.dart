@@ -12,6 +12,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
@@ -350,7 +351,8 @@ class FileManager {
             ),
           );
         } else {
-          await SharePlus.instance.share(
+          await shareOrMail(
+            context.mounted ? context : null,
             ShareParams(files: [XFile(tempFile.path)]),
           );
         }

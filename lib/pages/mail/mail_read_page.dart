@@ -1,3 +1,4 @@
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -418,7 +419,7 @@ class _MailReadPageState extends State<MailReadPage> {
         case 'share':
           final f = await _tempFile(a);
           if (f == null) return;
-          await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: a.mime)]));
+          await shareOrMail(context, ShareParams(files: [XFile(f.path, mimeType: a.mime)]));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fehlgeschlagen: $e')));
@@ -686,7 +687,7 @@ class MailSourcePage extends StatelessWidget {
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}/mail-quelltext-${DateTime.now().millisecondsSinceEpoch}.html');
     await f.writeAsString(html);
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/html')]));
+    await shareOrMail(context, ShareParams(files: [XFile(f.path, mimeType: 'text/html')]));
   }
 
   @override

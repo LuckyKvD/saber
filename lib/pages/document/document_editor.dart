@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/data/paper.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -480,7 +481,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         case 'word':
           if (_doc.hasInk) _snack('Hinweis: Zeichnungen und Unterschriften sind in der Word-Datei nicht enthalten. Dafür den PDF-Export nehmen.');
           final file = await DocxExport.build(_title, _doc);
-          await SharePlus.instance.share(
+          await shareOrMail(context, 
             ShareParams(files: [XFile(file.path)]),
           );
         case 'odt':
@@ -489,7 +490,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
           final f = File('${tmp.path}/$safe.odt');
           await f.writeAsBytes(OdtExport.build(_doc), flush: true);
-          await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+          await shareOrMail(context, ShareParams(files: [XFile(f.path)]));
         case 'toc':
           _updateToc();
         case 'index':

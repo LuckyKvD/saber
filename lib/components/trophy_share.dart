@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_painter.dart';
 import 'package:saber/data/games/game_trophies.dart';
@@ -81,7 +82,7 @@ Future<void> shareTrophy(BuildContext context, Trophy t, DateTime? day) async {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
     dir.createSync(recursive: true);
     final file = File('${dir.path}/Pokal-${t.id}.png')..writeAsBytesSync(await trophyImage(t, day));
-    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+    await shareOrMail(context, ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
   } on Object catch (e) {
     if (context.mounted) await _tell(context, 'Teilen hat nicht geklappt (${e.runtimeType}). „In Galerie speichern“ geht als Ausweg.');
   }

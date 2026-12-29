@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_output.dart';
@@ -132,7 +133,8 @@ Future<void> releaseDocuments(BuildContext context, ArchiveSession s, ArchiveAct
         final dir = await ArchiveTemp.shareDir();
         final files = await output.temps(ticket, docs, dir);
         try {
-          await s.external(() => SharePlus.instance.share(ShareParams(files: [for (final f in files) XFile(f.path, mimeType: 'application/pdf')])));
+          final params = ShareParams(files: [for (final f in files) XFile(f.path, mimeType: 'application/pdf')]);
+          await shareOrMail(context, params, system: () => s.external(() => SharePlus.instance.share(params)));
         } finally {
           ArchiveTemp.expireShared();
         }
