@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yaru/yaru.dart';
 
@@ -27,7 +28,7 @@ class _AdaptiveLinearProgressIndicatorState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (theme.platform == .linux) {
+    if (federUbuntu(theme)) {
       return _buildYaru(context);
     } else {
       return _buildDefault(context);

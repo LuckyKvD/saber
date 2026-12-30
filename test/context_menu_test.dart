@@ -30,7 +30,7 @@ void main() {
     expect(find.byType(DesktopTextSelectionToolbar), findsNothing);
   });
 
-  testWidgets('Die Leiste ist klein (höchstens 34 hoch) und hat Kopieren', (tester) async {
+  testWidgets('Die Leiste ist klein (höchstens 40 hoch) und hat Kopieren', (tester) async {
     final ctrl = TextEditingController(text: 'Hallo schöne Welt');
     await tester.pumpWidget(
       MaterialApp(
@@ -50,7 +50,7 @@ void main() {
     await tester.pump();
     final bar = tester.getSize(find.byKey(const Key('feder-compact-toolbar')));
     expect(bar.height, lessThanOrEqualTo(federToolbarHeight));
-    expect(find.byIcon(Icons.content_copy), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -69,7 +69,7 @@ void main() {
     await tester.pump();
     tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.content_copy));
+    await tester.tap(find.text('Copy'));
     await tester.pump();
     expect(copied, 'Hallo');
   });
@@ -185,5 +185,17 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
     await tester.pump();
     expect(federHeaderBottom.value, 0);
+  });
+
+  testWidgets('Auf Android hat die Markierung Anfasser, das Ubuntu-Aussehen bleibt', (tester) async {
+    final theme = federTouchTheme(ThemeData(platform: TargetPlatform.linux));
+    expect(theme.platform, TargetPlatform.android);
+    expect(federUbuntu(theme), isTrue);
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    await tester.pumpWidget(MaterialApp(theme: theme, home: Scaffold(body: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu))));
+    await tester.longPress(find.byKey(const Key('f')));
+    await tester.pumpAndSettle();
+    final state = tester.state<EditableTextState>(find.byType(EditableText));
+    expect(state.selectionOverlay?.handlesAreVisible, isTrue);
   });
 }

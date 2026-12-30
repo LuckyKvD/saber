@@ -93,6 +93,7 @@ class NoticeSettingsTile extends StatelessWidget {
         SettingsSwitch(title: 'Fenster: Geburtstage', subtitle: 'Mit viel Konfetti.', icon: Icons.cake_outlined, pref: stows.popupBirthdays),
         SettingsSwitch(title: 'Fenster: Wochenplan', subtitle: 'Montags.', icon: Icons.event_note_outlined, pref: stows.popupWeek),
         SettingsSwitch(title: 'Fenster: Zählerstände', subtitle: 'Zum Monatsende.', icon: Icons.speed_outlined, pref: stows.popupUsage),
+        SettingsSwitch(title: 'Fenster: Befinden', subtitle: 'Die Abfrage, wie es dir geht.', icon: Icons.mood, pref: stows.popupMood),
         SettingsSwitch(title: 'Fenster: andere Apps', subtitle: 'Die Apps, die du dafür ausgewählt hast.', icon: Icons.chat_bubble_outline, pref: stows.popupApps),
         SettingsSwitch(
           title: 'News: neue Artikel',

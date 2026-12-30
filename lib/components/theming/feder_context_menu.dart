@@ -4,6 +4,25 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Merkmal: Das Aussehen ist die Ubuntu-Ansicht, auch wenn die Bedienung auf Android umgestellt ist.
+class FederUbuntuLook extends ThemeExtension<FederUbuntuLook> {
+  const FederUbuntuLook();
+
+  @override
+  FederUbuntuLook copyWith() => this;
+
+  @override
+  FederUbuntuLook lerp(FederUbuntuLook? other, double t) => this;
+}
+
+/// Ubuntu-Aussehen, unabhängig davon, für welche Plattform die Eingabefelder arbeiten.
+bool federUbuntu(ThemeData theme) => theme.platform == TargetPlatform.linux || theme.extension<FederUbuntuLook>() != null;
+
+/// Gleiches Aussehen, aber Bedienung wie Android: Anfasser an der Markierung, langes Drücken, Lupe.
+ThemeData federTouchTheme(ThemeData theme) => theme.platform != TargetPlatform.linux
+    ? theme
+    : theme.copyWith(platform: TargetPlatform.android, extensions: [...theme.extensions.values, const FederUbuntuLook()]);
+
 /// Einheitliches Kontextmenü für Textauswahl in ganz Feder (Leiste liegt im Overlay unter der Kopfzeile).
 ///
 /// Feder zeigt immer die Ubuntu-Ansicht (Plattform „Linux"). Flutter wählt
@@ -126,24 +145,24 @@ class _FederHeaderReporterState extends State<FederHeaderReporter> {
 const double federHeaderReserve = 72;
 
 /// Höhe der kompakten Leiste (die Standardleiste ist 44 hoch).
-const double federToolbarHeight = 34;
+const double federToolbarHeight = 40;
 
-/// Kleine Leiste: Ausschneiden, Kopieren, Einfügen, Alles auswählen als Symbole, alles andere hinter „⋮“.
+/// Leiste wie bei Android: Ausschneiden, Kopieren, Einfügen, Alles auswählen als Wörter, alles andere hinter „⋮“.
 class FederCompactToolbar extends StatelessWidget {
   const FederCompactToolbar({super.key, required this.items});
   final List<ContextMenuButtonItem> items;
 
-  static const _icons = <ContextMenuButtonType, IconData>{
-    ContextMenuButtonType.cut: Icons.content_cut,
-    ContextMenuButtonType.copy: Icons.content_copy,
-    ContextMenuButtonType.paste: Icons.content_paste,
-    ContextMenuButtonType.selectAll: Icons.select_all,
+  static const _main = <ContextMenuButtonType>{
+    ContextMenuButtonType.cut,
+    ContextMenuButtonType.copy,
+    ContextMenuButtonType.paste,
+    ContextMenuButtonType.selectAll,
   };
 
   @override
   Widget build(BuildContext context) {
-    final main = [for (final i in items) if (_icons.containsKey(i.type) && i.onPressed != null) i];
-    final more = [for (final i in items) if (!_icons.containsKey(i.type) && i.onPressed != null) i];
+    final main = [for (final i in items) if (_main.contains(i.type) && i.onPressed != null) i];
+    final more = [for (final i in items) if (!_main.contains(i.type) && i.onPressed != null) i];
     final scheme = Theme.of(context).colorScheme;
     String label(ContextMenuButtonItem i) => i.label ?? AdaptiveTextSelectionToolbar.getButtonLabel(context, i);
     return Material(
@@ -154,15 +173,19 @@ class FederCompactToolbar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         height: federToolbarHeight,
-        child: Row(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final i in main)
-              Tooltip(
-                message: label(i),
-                child: InkWell(
-                  onTap: i.onPressed,
-                  child: SizedBox(width: 38, height: federToolbarHeight, child: Icon(_icons[i.type], size: 17, color: scheme.onSurface)),
+              InkWell(
+                onTap: i.onPressed,
+                child: Container(
+                  height: federToolbarHeight,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  child: Text(label(i), style: TextStyle(fontSize: 14, color: scheme.onSurface)),
                 ),
               ),
             if (more.isNotEmpty)
@@ -179,6 +202,7 @@ class FederCompactToolbar extends StatelessWidget {
                 ],
               ),
           ],
+          ),
         ),
       ),
     );

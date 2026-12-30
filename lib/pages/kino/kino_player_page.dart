@@ -12,6 +12,8 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/pptx/second_screen.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/kino/video_stats.dart';
 import 'package:video_player/video_player.dart';
 
 /// Feder-Kino: eigener Player. Querformat = Vollbild mit Steuerung zum Einblenden;
@@ -45,6 +47,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   final lib = KinoLibrary.instance;
 
   var _controls = true;
+  var _stats = false;
   var _started = false;
   Timer? _hide;
 
@@ -162,6 +165,20 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     super.dispose();
   }
 
+  /// Zwei Knöpfe zum Eingrenzen von Ruckeln: Darstellung wechseln und Messwerte zeigen.
+  List<Widget> _diagButtons(Color? color) => [
+    IconButton(
+      key: const Key('kino-native-btn'),
+      tooltip: 'Videodarstellung wechseln (gegen Ruckeln)',
+      icon: Icon(stows.videoNative.value ? Icons.hd : Icons.hd_outlined, color: color),
+      onPressed: () {
+        unawaited(svc.toggleNative());
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Videodarstellung: ${stows.videoNative.value ? 'Android' : 'Feder (wie bisher)'}')));
+      },
+    ),
+    IconButton(key: const Key('kino-stats-btn'), tooltip: 'Messwerte', icon: Icon(Icons.monitor_heart_outlined, color: color), onPressed: () => setState(() => _stats = !_stats)),
+  ];
+
   Widget _video() {
     final c = _c;
     if (_error != null) {
@@ -186,7 +203,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     }
     if (c == null) return const Center(child: CircularProgressIndicator());
     return Center(
-      child: AspectRatio(aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio, child: VideoPlayer(c)),
+      child: AspectRatio(aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio, child: VideoPlayer(c, key: ObjectKey(c))),
     );
   }
 
@@ -277,6 +294,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
         child: Stack(
           children: [
             Positioned.fill(child: _video()),
+            if (_stats) Positioned(left: 12, top: 72, child: VideoStats(native: stows.videoNative.value)),
             if (_controls) ...[
               Positioned(
                 top: 0,
@@ -291,6 +309,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
                       children: [
                         IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.of(context).maybePop()),
                         Expanded(child: Text(_heading(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16))),
+                        ..._diagButtons(Colors.white),
                         _bigButton(Colors.white),
                         IconButton(key: const Key('kino-mini-btn'), tooltip: 'Videofenster (beim App-Start über der App)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
                       ],
@@ -332,6 +351,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
       appBar: AppBar(
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          ..._diagButtons(null),
           _bigButton(null),
           IconButton(key: const Key('kino-mini-btn'), tooltip: 'Videofenster (beim App-Start über der App)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
         ],
@@ -343,7 +363,12 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
               behavior: HitTestBehavior.opaque,
               onTap: _playPause,
               onHorizontalDragEnd: _swipe,
-              child: Container(color: Colors.black, height: MediaQuery.sizeOf(context).width * 9 / 16, width: double.infinity, child: _video()),
+              child: Container(
+                color: Colors.black,
+                height: MediaQuery.sizeOf(context).width * 9 / 16,
+                width: double.infinity,
+                child: Stack(children: [Positioned.fill(child: _video()), if (_stats) Positioned(left: 4, top: 4, child: VideoStats(native: stows.videoNative.value))]),
+              ),
             ),
             Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: _bar(dark: false)),
             Expanded(

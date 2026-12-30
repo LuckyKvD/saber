@@ -2908,3 +2908,12 @@ Im Dock lassen sich alle Symbole (auch Nadel und Fenster-Knöpfe) per langem Dr�
 ## Widget „Kurse“
 
 Bis zu drei Wertpapiere per ISIN mit Kurs, Tages- und Monatsveränderung und Verlauf über einen Monat. Quelle: Yahoo Finance (ohne Anmeldung, inoffiziell, verzögert; kann ausfallen). Abruf beim Anzeigen und alle 15 Minuten, nach den Netz-Einstellungen.
+
+## 2.18.0
+
+- Textauswahl auf Android wie dort üblich: Anfasser an der Markierung, Leiste mit Wörtern (Ausschneiden, Kopieren, Einfügen). Das Aussehen der App bleibt.
+- Befinden erscheint auch als Meldefenster (Schalter „Fenster: Befinden“).
+- Video-Seite: Knopf zum Wechsel der Darstellung (Android-Oberfläche statt Flutter-Textur) und Knopf für Messwerte.
+- Widget „Kurse“ neu gestaltet: Karten mit Verlaufsfläche, Tief und Hoch.
+
+Hinweis: `video_player` ist nicht in `pubspec.lock` festgehalten; die Prüfung gibt die aufgelösten Fassungen aus.

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,10 +28,7 @@ class const LeftNavbar({
     hasBeenExpanded.value |= !isFullyCollapsed;
 
     final theme = Theme.of(context);
-    final backgroundColor = switch (theme.platform) {
-      .linux => Colors.transparent,
-      _ => theme.colorScheme.surfaceContainer,
-    };
+    final backgroundColor = federUbuntu(theme) ? Colors.transparent : theme.colorScheme.surfaceContainer;
 
     /// May be wider depending on the destination labels
     const minExpandedWidth = 300.0;
@@ -42,7 +40,7 @@ class const LeftNavbar({
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: backgroundColor,
-          border: theme.platform == .linux
+          border: federUbuntu(theme)
               ? BoxBorder.fromSTEB(end: BorderSide(color: theme.dividerColor))
               : null,
         ),

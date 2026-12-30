@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/dragon/dragon_overlay.dart';
@@ -262,10 +263,11 @@ class ExplicitlyThemedApp extends StatelessWidget {
         ),
       ],
       themeMode: themeMode,
-      theme: theme,
-      darkTheme: darkTheme,
-      highContrastTheme: highContrastTheme,
-      highContrastDarkTheme: highContrastDarkTheme,
+      // Auf Android bedient sich Feder wie Android (Anfasser an der Markierung), sieht aber wie gewählt aus.
+      theme: Platform.isAndroid ? federTouchTheme(theme) : theme,
+      darkTheme: Platform.isAndroid && darkTheme != null ? federTouchTheme(darkTheme!) : darkTheme,
+      highContrastTheme: Platform.isAndroid ? federTouchTheme(highContrastTheme) : highContrastTheme,
+      highContrastDarkTheme: Platform.isAndroid && highContrastDarkTheme != null ? federTouchTheme(highContrastDarkTheme) : highContrastDarkTheme,
       debugShowCheckedModeBanner: false,
       builder: _mergeBuilders([
         if (DynamicMaterialApp.useYaruTitlebar)

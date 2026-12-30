@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,7 +43,7 @@ class ResponsiveNavbar extends HookWidget {
 
     // Die Ubuntu-Ansicht nutzt die obere Leiste auch auf dem Handy: Die schwebende
     // Leiste unten war dort zu breit und ließ sich nicht ganz erreichen.
-    if (theme.platform == .linux) {
+    if (federUbuntu(theme)) {
       return Scaffold(
         body: Column(
           crossAxisAlignment: .stretch,

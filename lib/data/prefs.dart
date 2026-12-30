@@ -980,6 +980,7 @@ class Stows {
   /// Verbrauch: Erinnerung zum Monatsende, Fenster dazu, „Später“ (ms) und zuletzt nachgeholter Tag.
   final noticeUsage = PlainStow('noticeUsage', true, volatile: !_isOnMainIsolate);
   final popupUsage = PlainStow('popupUsage', true, volatile: !_isOnMainIsolate);
+  final popupMood = PlainStow('popupMood', true, volatile: !_isOnMainIsolate);
   final usageLater = PlainStow('usageLater', 0, volatile: !_isOnMainIsolate);
   final usageShown = PlainStow('usageShown', '', volatile: !_isOnMainIsolate);
   final usageContractShown = PlainStow('usageContractShown', '', volatile: !_isOnMainIsolate);
@@ -1262,6 +1263,8 @@ class Stows {
   final countdowns = PlainStow('countdowns', '', volatile: !_isOnMainIsolate);
 
   /// Feder-Widget „Kurse“: beobachtete Wertpapiere als JSON-Liste.
+  /// Video über eine Android-Oberfläche statt als Flutter-Textur darstellen.
+  final videoNative = PlainStow('videoNative', false, volatile: !_isOnMainIsolate);
   final quotes = PlainStow('quotes', '', volatile: !_isOnMainIsolate);
 
   final dashLayouts = PlainStow(
