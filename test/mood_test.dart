@@ -95,6 +95,8 @@ void main() {
     expect(find.byKey(const Key('mood-dialog')), findsNothing);
     await check(now.add(const Duration(minutes: 31)));
     expect(find.byKey(const Key('mood-dialog')), findsOneWidget);
+    await t.tap(find.text('Später'));
+    await t.pumpAndSettle();
   });
 
   test('Kennungen wiederholen sich im Planungszeitraum nicht', () {

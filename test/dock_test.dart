@@ -35,6 +35,14 @@ String _forecastJson() {
   });
 }
 
+/// Bildschirm, wie ihn auch MediaQuery sieht (die Oberflächengröße allein ändert ihn nicht).
+void screen(WidgetTester tester, Size size) {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   captureTests();
   setUpAll(FlavorConfig.setupFromEnvironment);
@@ -198,6 +206,7 @@ void main() {
   });
 
   testWidgets('Großes Gerät: volle untere Reihe, weitere Apps stehen oben mit Zahl', (tester) async {
+    screen(tester, const Size(600, 960));
     stows.dockBottom.value = true;
     addTearDown(() => LauncherApi.badges.value = const {});
     await pumpApp(tester, const Size(600, 960));
@@ -216,6 +225,7 @@ void main() {
   });
 
   testWidgets('Dock unten: auch Nadel und Fenster-Knöpfe lassen sich zwischen den Reihen ziehen', (tester) async {
+    screen(tester, const Size(600, 960));
     stows.dockBottom.value = true;
     addTearDown(() => stows.dockOrder.value = '');
     await pumpApp(tester, const Size(600, 960));
@@ -272,6 +282,7 @@ void main() {
   });
 
   testWidgets('Handy: Fenster-Knöpfe nach Wahl im Dock; Apps lassen sich verschieben', (tester) async {
+    screen(tester, const Size(500, 900));
     stows.dockBottom.value = true;
     stows.dockPhoneWindows.value = true;
     stows.dockBubbles.value = true;
