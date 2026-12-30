@@ -302,6 +302,12 @@ class Stows {
     'mistral',
     volatile: !_isOnMainIsolate,
   );
+  /// Anbieter im Fenster „KI“; leer = der in den Einstellungen gewählte.
+  final aiAskProvider = PlainStow(
+    'aiAskProvider',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final aiModelMistral = PlainStow(
     'aiModelMistral',
     'mistral-small-latest',

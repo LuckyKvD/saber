@@ -2936,3 +2936,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Halber Bildschirm: Rand unten ohne sichtbare Tastatur wird nicht mehr eingerechnet.
 - Paketstände in `feder.lock` festgeschrieben.
 - Browser als schwebendes Fenster (Dock, obere Reihe): eigener, leerer Stand; bleibt beim Verkleinern erhalten.
+- Fenster „KI“ (Dock, obere Reihe): kurze Fragen an den gewählten Anbieter, Antwort markierbar und kopierbar, nichts wird gespeichert.

@@ -6,6 +6,7 @@ import 'package:saber/components/pip_scope.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/pages/ai/ai_ask_page.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
@@ -23,7 +24,8 @@ enum PipKind {
   calc('Rechner', Icons.calculate_outlined),
   note('Schnellnotiz', Icons.sticky_note_2_outlined),
   weather('Wetter', Icons.wb_sunny_outlined),
-  browser('Browser', Icons.public);
+  browser('Browser', Icons.public),
+  ai('KI', Icons.auto_awesome);
 
   const PipKind(this.title, this.icon);
 
@@ -34,7 +36,7 @@ enum PipKind {
   String get prefix => '${name}pip';
 }
 
-/// Schwebende Fenster: Mail, Kalender, To-Do, Kontakte, Rechner, Schnellnotiz, Wetter und Browser, auch alle gleichzeitig.
+/// Schwebende Fenster: Mail, Kalender, To-Do, Kontakte, Rechner, Schnellnotiz, Wetter, Browser und KI, auch alle gleichzeitig.
 /// Jedes Fenster ist verschiebbar, in der Größe änderbar und auf eine kleine Blase verkleinerbar.
 /// Ein angetipptes Fenster kommt nach vorn.
 abstract class FederPip {
@@ -121,6 +123,7 @@ abstract class FederPip {
       PipKind.weather => const WeatherPage(),
       // Eigener Stand: rührt die gemerkten Tabs des großen Browsers nicht an.
       PipKind.browser => const FederBrowserPage(inWindow: true),
+      PipKind.ai => const AiAskPage(),
     };
   }
 }
@@ -194,8 +197,8 @@ class _PipHostState extends State<PipHost> {
           ),
         );
     }
-    // Der Browser bleibt beim Verkleinern am Leben (sonst wäre die Seite weg); die anderen werden abgebaut.
-    final keep = !_mini || kind == PipKind.browser;
+    // Browser und KI bleiben beim Verkleinern am Leben (sonst wären Seite bzw. Verlauf weg); die anderen werden abgebaut.
+    final keep = !_mini || kind == PipKind.browser || kind == PipKind.ai;
 
     // Im Fenster gilt die Fenstergröße, nicht die des Bildschirms (sonst wählen die Seiten falsche Layouts);
     // von der Tastatur zählt nur der Teil, der das Fenster wirklich überdeckt.

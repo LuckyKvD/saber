@@ -1,9 +1,16 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/ai/ai_ask_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  FlutterSecureStorage.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({});
   tearDown(() {
     FederPip.closeAll();
     FederPip.testBuilders = null;
@@ -55,5 +62,33 @@ void main() {
     await tester.tap(find.byKey(const Key('browserpip-bubble')));
     await tester.pump();
     expect(find.text('Stand'), findsOneWidget);
+  });
+
+  testWidgets('KI-Fenster: fragen, Antwort ist markierbar und kopierbar', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(500, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    stows.aiKeyMistral.value = 'test';
+    addTearDown(() => stows.aiKeyMistral.value = '');
+    final asked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiAskPage(
+          ask: (p, user) async {
+            asked.add(user);
+            return 'Antwort ${asked.length}';
+          },
+        ),
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('ai-ask-input')), 'Erste Frage');
+    await tester.tap(find.byKey(const Key('ai-ask-send')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SelectableText, 'Antwort 1'), findsOneWidget);
+    expect(find.text('Kopieren'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('ai-ask-input')), 'Zweite Frage');
+    await tester.tap(find.byKey(const Key('ai-ask-send')));
+    await tester.pumpAndSettle();
+    expect(asked.last, contains('Erste Frage'));
+    expect(asked.last, endsWith('Neue Frage: Zweite Frage'));
   });
 }
