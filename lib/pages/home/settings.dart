@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/components/launcher/quick_app.dart';
@@ -495,6 +496,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.call_to_action_outlined,
                   pref: stows.dockBottom,
                 ),
+                SettingsSwitch(
+                  key: const Key('settings-dock-phone-windows'),
+                  title: 'Handy: Fenster-Knöpfe ins Dock',
+                  subtitle: 'An: Die Fenster-Knöpfe sitzen im Dock. Aus: Sie schweben frei. Große Geräte haben sie immer im Dock.',
+                  icon: Icons.vertical_align_bottom,
+                  pref: stows.dockPhoneWindows,
+                ),
+                const FederPaletteTile(),
                 const StepsTile(),
                 const LauncherTile(),
                 const QuickAppTile(QuickSlot.pay),

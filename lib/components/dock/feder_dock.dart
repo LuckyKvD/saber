@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -124,13 +125,16 @@ abstract class FederDock {
   /// Große Geräte nehmen die Fenster-Knöpfe ins Dock.
   static bool largeScreen(Size screen) => federButtonScale(screen) > 1;
 
+  /// Fenster-Knöpfe im Dock: auf großen Geräten immer, auf dem Handy nach Wahl.
+  static bool windowsInDock(Size screen) => largeScreen(screen) || stows.dockPhoneWindows.value;
+
   /// Ob das Dock eigenen Platz unter der App bekommt.
   static bool reserves(MediaQueryData media) => isInstalled && bottomDock && pinned && !suppressed && media.viewInsets.bottom == 0;
 
   /// Höhe des Docks ohne den Rand des Systems.
   static double barHeight(Size screen) {
     s = federButtonScale(screen);
-    return (stows.dockBubbles.value && largeScreen(screen) ? 2 : 1) * cell + 8;
+    return (stows.dockBubbles.value && windowsInDock(screen) ? 2 : 1) * cell + 8;
   }
 
   /// Die Startseite meldet sich an und ab (zählt, weil beim Seitenwechsel beide kurz zugleich da sind).
@@ -385,6 +389,8 @@ Listenable _dockState() => Listenable.merge([
   stows.dockLeft,
   stows.dockOrder,
   stows.dockApps,
+  stows.dockPhoneWindows,
+  stows.dockWindowOrder,
   LauncherApi.apps,
   LauncherApi.iconRev,
   stows.dragon,
@@ -498,7 +504,7 @@ class _DockHostState extends State<DockHost> {
         final left = stows.dockLeft.value;
         return Stack(
           children: [
-            if (stows.dockBubbles.value && !FederDock.largeScreen(screen) && !FederDock.suppressed)
+            if (stows.dockBubbles.value && !FederDock.windowsInDock(screen) && !FederDock.suppressed)
               for (final k in PipKind.values) _bubble(context, k, screen),
             if (open)
               Positioned(left: 0, right: 0, bottom: bottom, child: DockBar(docked: false)),
@@ -584,14 +590,14 @@ class _DockHostState extends State<DockHost> {
             width: FederDock.handleWidth,
             height: 64 * FederDock.s,
             decoration: BoxDecoration(
-              color: scheme.secondaryContainer.withValues(alpha: 0.92),
+              color: scheme.surface.withValues(alpha: 0.92),
               borderRadius: left ? const BorderRadius.horizontal(right: Radius.circular(10)) : const BorderRadius.horizontal(left: Radius.circular(10)),
               boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
             ),
             child: Icon(
               (open != left) ? Icons.chevron_right : Icons.chevron_left,
               size: 14 * FederDock.s,
-              color: scheme.onSecondaryContainer,
+              color: scheme.onSurface,
             ),
           ),
         ),
@@ -621,11 +627,11 @@ class _DockHostState extends State<DockHost> {
           width: FederDock.handleWidth,
           height: FederDock.handleHeight,
           decoration: BoxDecoration(
-            color: scheme.secondaryContainer.withValues(alpha: 0.92),
+            color: scheme.surface.withValues(alpha: 0.92),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
             boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
           ),
-          child: Icon(open ? Icons.expand_more : Icons.expand_less, size: 16 * FederDock.s, color: scheme.onSecondaryContainer),
+          child: Icon(open ? Icons.expand_more : Icons.expand_less, size: 16 * FederDock.s, color: scheme.onSurface),
         ),
       ),
     );
@@ -719,7 +725,7 @@ class DockBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     FederDock.s = federButtonScale(media.size);
     if (side) return _sidePanel(context);
-    final windows = stows.dockBubbles.value && FederDock.largeScreen(media.size);
+    final windows = stows.dockBubbles.value && FederDock.windowsInDock(media.size);
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
       child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: children)),
@@ -728,15 +734,15 @@ class DockBar extends StatelessWidget {
       key: const Key('dock-panel'),
       padding: EdgeInsets.fromLTRB(8, 4, 8, 4 + (docked ? media.viewPadding.bottom : 0)),
       decoration: BoxDecoration(
-        color: scheme.secondaryContainer.withValues(alpha: docked ? 1 : 0.95),
+        color: scheme.surface.withValues(alpha: docked ? 1 : 0.95),
         borderRadius: docked ? null : const BorderRadius.vertical(top: Radius.circular(14)),
         boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (windows) row([for (final k in PipKind.values) _window(context, k)]),
-          row([_pin(context), ..._movable(context), ..._apps(context, media.size.width)]),
+          if (windows) row(_windows(context)),
+          row([_pin(context), ..._movable(context, media.size.width), if (_addApp(context, media.size.width) case final add?) add]),
         ],
       ),
     );
@@ -756,56 +762,65 @@ class DockBar extends StatelessWidget {
         width: FederDock.panelWidth,
         height: 8 * FederDock.cell + 8,
         decoration: BoxDecoration(
-          color: scheme.secondaryContainer.withValues(alpha: 0.92),
+          color: scheme.surface.withValues(alpha: 0.92),
           borderRadius: left
               ? const BorderRadius.only(topRight: Radius.circular(12), bottomRight: Radius.circular(12))
               : const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
           boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
         ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context)]),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context, null)]),
       ),
     );
   }
 
-  /// Eigene Apps rechts neben den Knöpfen, so viele wie Platz ist; bleibt Platz, gibt es „App ins Dock legen“.
-  List<Widget> _apps(BuildContext context, double width) {
-    final free = DockApps.free(width, FederDock.cell);
-    if (free < 1) return const [];
-    final apps = DockApps.installed().take(free).toList();
-    void close() {
+  Widget _app(BuildContext context, LauncherApp a) => DockAppButton(
+    key: Key('dock-app-${a.key}'),
+    app: a,
+    size: FederDock.button,
+    onTap: () async {
+      final messenger = ScaffoldMessenger.maybeOf(FederDock._ctx ?? context);
       if (!FederDock.pinned) FederDock._open.value = false;
-    }
+      final error = await LauncherApi.launch(a);
+      if (error != null) messenger?.showSnackBar(SnackBar(content: Text(error)));
+    },
+  );
 
-    Widget slot(Widget child, Key key) => SizedBox(key: key, width: FederDock.cell, height: FederDock.cell, child: child);
+  /// „App ins Dock legen“, solange neben den Knöpfen Platz ist.
+  Widget? _addApp(BuildContext context, double width) {
+    final free = DockApps.free(width, FederDock.cell);
+    if (DockApps.installed().length >= free) return null;
+    return SizedBox(
+      key: const Key('dock-app-add'),
+      width: FederDock.cell,
+      height: FederDock.cell,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        tooltip: 'App ins Dock legen',
+        icon: Icon(Icons.add_to_home_screen, size: 18 * FederDock.s, color: Theme.of(context).colorScheme.onSurface),
+        onPressed: () {
+          final ctx = FederDock._ctx ?? context;
+          if (!FederDock.pinned) FederDock._open.value = false;
+          unawaited(showDockAppPicker(ctx, max: free));
+        },
+      ),
+    );
+  }
+
+  /// Fenster-Knöpfe im Dock; lang drücken und ziehen ordnet sie um.
+  List<Widget> _windows(BuildContext context) {
+    final byName = {for (final k in PipKind.values) k.name: k};
+    final order = applyOrder(byName.keys.toList(), stows.dockWindowOrder.value);
     return [
-      for (final a in apps)
-        slot(
-          DockAppButton(
-            app: a,
-            size: FederDock.button,
-            onTap: () async {
-              final messenger = ScaffoldMessenger.maybeOf(FederDock._ctx ?? context);
-              close();
-              final error = await LauncherApi.launch(a);
-              if (error != null) messenger?.showSnackBar(SnackBar(content: Text(error)));
-            },
-            onLongPress: () => unawaited(_remove(FederDock._ctx ?? context, a)),
+      for (final n in order)
+        SizedBox(
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: DragReorder(
+            group: 'dock-windows',
+            id: n,
+            onMove: (from, to) => stows.dockWindowOrder.value = jsonEncode(moveId(order, from, to)),
+            child: _window(context, byName[n]!),
           ),
-          Key('dock-app-${a.key}'),
-        ),
-      if (apps.length < free)
-        slot(
-          IconButton(
-            padding: EdgeInsets.zero,
-            tooltip: 'App ins Dock legen',
-            icon: Icon(Icons.add_to_home_screen, size: 18 * FederDock.s, color: Theme.of(context).colorScheme.onSecondaryContainer),
-            onPressed: () {
-              final ctx = FederDock._ctx ?? context;
-              close();
-              unawaited(showDockAppPicker(ctx, max: free));
-            },
-          ),
-          const Key('dock-app-add'),
         ),
     ];
   }
@@ -857,7 +872,8 @@ class DockBar extends StatelessWidget {
   }
 
   /// Die sieben Knöpfe neben der Nadel; lang drücken und ziehen ordnet sie um.
-  List<Widget> _movable(BuildContext context) {
+  /// [width] gesetzt = Dock unten: Dort stehen eigene Apps in derselben Reihe und lassen sich mit verschieben.
+  List<Widget> _movable(BuildContext context, double? width) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
@@ -871,7 +887,12 @@ class DockBar extends StatelessWidget {
       'figures': _figures(context),
       'plus': _plus(context),
     };
+    final apps = width == null ? const <LauncherApp>[] : DockApps.installed().take(math.max(0, DockApps.free(width, FederDock.cell))).toList();
+    for (final a in apps) {
+      buttons['app:${a.key}'] = _app(context, a);
+    }
     final still = <String, VoidCallback>{
+      for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a)),
       'apps': () {
         closeBar();
         FederDock.openAllApps(FederDock._ctx ?? context);
@@ -924,7 +945,7 @@ class DockBar extends StatelessWidget {
         tooltip: pinned
             ? (side ? 'Loslösen (fährt wieder ein)' : 'Loslösen (nur noch die Ecke)')
             : (side ? 'Anheften (bleibt ausgefahren)' : 'Anheften (bekommt eigenen Platz)'),
-        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSecondaryContainer),
+        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSurface),
         onPressed: () {
           FederDock.setPinned(!pinned);
           FederDock._open.value = side && pinned; // Seitenleiste: nach dem Loslösen offen lassen

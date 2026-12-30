@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
@@ -13,8 +14,8 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/search/global_search_page.dart';
 
-const _navy = Color(0xFF0B1A33);
-const _gold = Color(0xFFE3B84B);
+Color get _navy => FederPalette.current.bar;
+Color get _gold => FederPalette.current.accent;
 
 class const TopAdwaitaNavbar({
   super.key,

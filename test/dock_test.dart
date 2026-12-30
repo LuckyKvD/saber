@@ -49,6 +49,8 @@ void main() {
     stows.dockBubbleGroup.value = false;
     stows.dockLeft.value = false;
     stows.dockApps.value = '';
+    stows.dockPhoneWindows.value = false;
+    stows.dockWindowOrder.value = '';
     LauncherApi.apps.value = const [];
     stows.dockBottom.value = false;
     stows.dragon.value = true;
@@ -230,6 +232,31 @@ void main() {
     await tester.tap(find.text('Herausnehmen'));
     await tester.pumpAndSettle();
     expect(stows.dockApps.value, '');
+  });
+
+  testWidgets('Handy: Fenster-Knöpfe nach Wahl im Dock; Apps lassen sich verschieben', (tester) async {
+    stows.dockBottom.value = true;
+    stows.dockPhoneWindows.value = true;
+    stows.dockBubbles.value = true;
+    await pumpApp(tester, const Size(500, 900));
+    const a = LauncherApp(package: 'a.b', cls: 'Main', label: 'Beispiel', profile: 0, work: false);
+    LauncherApi.apps.value = [a];
+    stows.dockApps.value = jsonEncode([a.key]);
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dock-window-mail')), findsOneWidget);
+    expect(find.byKey(const Key('dock-bubble-mail')), findsNothing);
+    final g = await tester.startGesture(tester.getCenter(find.byKey(Key('dock-app-${a.key}'))));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(tester.getCenter(find.byKey(const Key('dock-camera'))));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byKey(Key('dock-app-${a.key}'))).dx,
+      lessThan(tester.getCenter(find.byKey(const Key('dock-plus'))).dx),
+    );
+    expect(stows.dockOrder.value, contains('app:'));
   });
 
   testWidgets('Plus zeigt alle Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {

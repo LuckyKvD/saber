@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/dragon/dragon_overlay.dart';
 import 'dart:io';
@@ -103,6 +104,7 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
     if ((chosenAccentColor?.a ?? 0) < double.minPositive)
       chosenAccentColor = null; // discard transparent accent color
     useListenable(stows.hyperlegibleFont);
+    useListenable(stows.federPalette);
 
     // Use Yaru theme, with or without [chosenAccentColor]
     // Feder: ohne eigene Akzentfarbe gilt auch hier das Nachtblau/Gold-Schema.
@@ -143,13 +145,14 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
       );
     }
 
-    // Feder: festes Farbschema Nachtblau und Gold (keine Geraetefarben).
+    // Feder: gewählte Farbmischung (keine Gerätefarben).
+    final palette = FederPalette.current;
     return ExplicitlyThemedApp(
       title: widget.title,
       router: widget.router,
       themeMode: themeMode,
-      theme: SaberTheme.createTheme(SaberTheme.federLight, platform),
-      darkTheme: SaberTheme.createTheme(SaberTheme.federDark, platform),
+      theme: SaberTheme.createTheme(palette.light, platform),
+      darkTheme: SaberTheme.createTheme(palette.dark, platform),
     );
   }
 

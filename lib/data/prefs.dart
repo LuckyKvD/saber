@@ -102,6 +102,12 @@ class Stows {
   final dockBottom = PlainStow('dockBottom', true, volatile: !_isOnMainIsolate);
   /// Eigene Apps im Dock unten: JSON-Liste von App-Schlüsseln.
   final dockApps = PlainStow('dockApps', '', volatile: !_isOnMainIsolate);
+  /// Handy: Fenster-Knöpfe ins Dock statt frei schwebend.
+  final dockPhoneWindows = PlainStow('dockPhoneWindows', false, volatile: !_isOnMainIsolate);
+  final dockWindowOrder = PlainStow('dockWindowOrder', '', volatile: !_isOnMainIsolate);
+
+  /// Gewählte Farbmischung (gilt ohne eigene Akzentfarbe).
+  final federPalette = PlainStow('federPalette', 'nacht', volatile: !_isOnMainIsolate);
   final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
   final dockBubbles = PlainStow('dockBubbles', false, volatile: !_isOnMainIsolate);
   final dockBubblePos = PlainStow('dockBubblePos', '', volatile: !_isOnMainIsolate);

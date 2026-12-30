@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:sbn/font_fallbacks.dart';
@@ -51,10 +52,8 @@ abstract class SaberTheme {
     ColorScheme colorScheme,
     TargetPlatform platform,
   ) {
-    final isFeder = colorScheme == federLight || colorScheme == federDark;
+    final palette = FederPalette.of(colorScheme);
     colorScheme = _adjustColorScheme(colorScheme, platform);
-    const navy = Color(0xFF0B1A33);
-    const gold = Color(0xFFE3B84B);
 
     return ThemeData(
       useMaterial3: true,
@@ -66,16 +65,16 @@ abstract class SaberTheme {
       cardTheme: _Components.cardTheme(colorScheme),
       cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
       appBarTheme: _Components.appBarTheme,
-      navigationBarTheme: isFeder
-          ? const NavigationBarThemeData(
-              backgroundColor: navy,
-              indicatorColor: Color(0xFF5A4410),
+      navigationBarTheme: palette != null
+          ? NavigationBarThemeData(
+              backgroundColor: palette.bar,
+              indicatorColor: palette.dark.primaryContainer,
             )
           : null,
-      floatingActionButtonTheme: isFeder
-          ? const FloatingActionButtonThemeData(
-              backgroundColor: gold,
-              foregroundColor: navy,
+      floatingActionButtonTheme: palette != null
+          ? FloatingActionButtonThemeData(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.bar,
             )
           : null,
     );

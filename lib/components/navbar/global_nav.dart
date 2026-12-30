@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
@@ -294,12 +295,12 @@ class _GlobalNavState extends State<GlobalNav> {
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => stows.navBarCollapsed.value = true,
-                child: const SizedBox(
+                child: SizedBox(
                   height: 10,
                   width: double.infinity,
                   child: ColoredBox(
-                    color: Color(0xFF0B1A33),
-                    child: Icon(Icons.keyboard_arrow_up, size: 10, color: Color(0xFFD9DFEA)),
+                    color: FederPalette.current.bar,
+                    child: const Icon(Icons.keyboard_arrow_up, size: 10, color: Color(0xFFD9DFEA)),
                   ),
                 ),
               )

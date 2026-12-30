@@ -32,13 +32,13 @@ abstract class DockApps {
   static int free(double width, double cell) => ((width - 16) / cell).floor() - 8;
 }
 
-/// Ein App-Symbol im Dock: Antippen startet, lang drücken nimmt die App heraus.
+/// Ein App-Symbol im Dock: Antippen startet. Lang drücken und ziehen oder ohne Ziehen loslassen regelt das Dock.
 class DockAppButton extends StatefulWidget {
-  const DockAppButton({super.key, required this.app, required this.size, required this.onTap, required this.onLongPress});
+  const DockAppButton({super.key, required this.app, required this.size, required this.onTap});
 
   final LauncherApp app;
   final double size;
-  final VoidCallback onTap, onLongPress;
+  final VoidCallback onTap;
 
   @override
   State<DockAppButton> createState() => _DockAppButtonState();
@@ -55,12 +55,11 @@ class _DockAppButtonState extends State<DockAppButton> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: '${widget.app.label} (lang drücken: aus dem Dock nehmen)',
+    label: '${widget.app.label} (lang drücken: verschieben oder herausnehmen)',
     button: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
       child: Center(
         child: SizedBox.square(
           dimension: widget.size,

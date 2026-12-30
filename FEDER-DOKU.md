@@ -2873,3 +2873,10 @@ Einstellungen → Startbildschirm → „Dock unten“: an = Dock unten, aus = K
 ## Telefon-Männchen verscheuchen
 
 Antippen: Das Männchen rennt aus dem Bild und kommt nach 8 bis 15 Sekunden wieder, im Anrufbildschirm und über anderen Apps.
+
+## Verschieben, Handy-Wahl und Farbmischungen
+
+- Dock: Knöpfe, Apps und Fenster-Knöpfe per langem Drücken und Ziehen umordnen.
+- Handy: Einstellungen → „Handy: Fenster-Knöpfe ins Dock“ (sonst schweben sie frei).
+- Einstellungen → „Farbmischung“: Nachtblau und Gold, Waldgrün und Sand, Bordeaux und Creme, Schiefer und Kupfer. Gilt ohne eigene Akzentfarbe. Startbild, Anruf-Fenster und Hintergrund-Meldefenster behalten Nachtblau.
+
