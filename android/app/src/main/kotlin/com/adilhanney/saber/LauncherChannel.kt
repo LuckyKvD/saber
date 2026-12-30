@@ -360,7 +360,7 @@ class LauncherChannel(private val activity: Activity) {
     private fun icon(pkg: String, cls: String, profile: Long, size: Int, pack: String, ground: Int, ink: Int): ByteArray? {
         val updated = try { activity.packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Throwable) { 0L }
         // Feder-Stil: je Farbmischung ein eigener Zwischenstand.
-        val variant = if (pack == FederStyle.ID) "$pack:$ground:$ink" else pack
+        val variant = if (pack == FederStyle.ID) "$pack${FederStyle.LOOK}:$ground:$ink" else pack
         val file = iconFile(pkg, cls, profile, size, updated, variant)
         // Zwischenspeicher auf dem Gerät: nach einem Neustart von Feder (z. B. nach „Alle Apps schließen“) erscheinen die Symbole sofort.
         try { if (file.isFile && file.length() > 0) return file.readBytes() } catch (_: Throwable) {}

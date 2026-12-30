@@ -2883,3 +2883,4 @@ Antippen: Das Männchen rennt aus dem Bild und kommt nach 8 bis 15 Sekunden wied
 Neun weitere Mischungen haben nur ein Aussehen (hell oder dunkel, unabhängig vom Modus): Grund, Fläche, Text, Nebentext und Akzent sind fest vorgegeben, die Leistenfarbe ist daraus abgeleitet (`FederPalette.fixed`).
 
 Symbole im „Feder-Stil“ nehmen Grund und Zeichenfarbe aus der gewählten Farbmischung (Leistenfarbe und Akzent); beim Wechsel werden sie neu erzeugt.
+Aussehen: runder Knopf mit schrägem Verlauf und einfarbiges Zeichen mit langem Schatten. Apps ohne einfarbige Ebene werden aus dem Original umgerechnet (Abstand zur Hauptfarbe).
