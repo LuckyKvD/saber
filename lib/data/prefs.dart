@@ -1264,7 +1264,7 @@ class Stows {
 
   /// Feder-Widget „Kurse“: beobachtete Wertpapiere als JSON-Liste.
   /// Video über eine Android-Oberfläche statt als Flutter-Textur darstellen.
-  final videoNative = PlainStow('videoNative', false, volatile: !_isOnMainIsolate);
+  final videoNative = PlainStow('videoNative', true, volatile: !_isOnMainIsolate);
   final quotes = PlainStow('quotes', '', volatile: !_isOnMainIsolate);
 
   final dashLayouts = PlainStow(

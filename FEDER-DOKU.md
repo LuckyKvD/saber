@@ -2913,7 +2913,7 @@ Bis zu drei Wertpapiere per ISIN mit Kurs, Tages- und Monatsveränderung und Ver
 
 - Textauswahl auf Android wie dort üblich: Anfasser an der Markierung, Leiste mit Wörtern (Ausschneiden, Kopieren, Einfügen). Das Aussehen der App bleibt.
 - Befinden erscheint auch als Meldefenster (Schalter „Fenster: Befinden“).
-- Video-Seite: Knopf zum Wechsel der Darstellung (Android-Oberfläche statt Flutter-Textur) und Knopf für Messwerte.
+- Video läuft standardmäßig direkt über eine Android-Oberfläche (statt Flutter-Textur); auf der Video-Seite gibt es Knöpfe zum Zurückwechseln und für Messwerte.
 - Widget „Kurse“ neu gestaltet: Karten mit Verlaufsfläche, Tief und Hoch.
 
 Hinweis: `video_player` ist nicht in `pubspec.lock` festgehalten; die Prüfung gibt die aufgelösten Fassungen aus.
