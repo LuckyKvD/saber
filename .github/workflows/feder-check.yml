@@ -37,6 +37,8 @@ jobs:
       - run: ./patches/pre/remove_proprietary_dependencies.sh
       - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
       - run: flutter pub get
+      - name: LOCKDUMP
+        run: echo LOCKBEGIN; gzip -9c pubspec.lock | base64 -w 200; echo LOCKEND
       - name: Videopakete (aufgelöste Fassungen, nur Information)
         run: |
           grep -A8 -E "^  video_player" pubspec.lock | grep -E "^  video|version:"
