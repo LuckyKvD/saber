@@ -46,15 +46,16 @@ void main() {
     stows.dockBubbleGroup.value = false;
     stows.dockLeft.value = false;
     stows.dragon.value = true;
+    stows.dockOrder.value = '';
     Weather.instance.home = null;
   });
 
-  Future<void> pumpApp(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 800));
+  Future<void> pumpApp(WidgetTester tester, [Size size = const Size(900, 800)]) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     FederPip.testBuilders = {for (final k in PipKind.values) k: (_) => Center(child: Text('Inhalt ${k.name}'))};
     addTearDown(() => FederPip.testBuilders = null);
-    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, home: const Scaffold(body: Text('Seite darunter'))));
+    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, builder: (_, child) => DockSpace(child: child!), home: const Scaffold(body: Text('Seite darunter'))));
     expect(FederDock.install(), isTrue);
     await tester.pump();
   }
@@ -73,7 +74,7 @@ void main() {
   });
 
   testWidgets('Schwebende Taste „Schnellnotiz“ öffnet das Notiz-Fenster', (tester) async {
-    await pumpApp(tester);
+    await pumpApp(tester, const Size(420, 800));
     expect(PipKind.note.prefix, 'notepip');
     expect(PipKind.note.title, 'Schnellnotiz');
     stows.dockBubbles.value = true;
@@ -88,62 +89,66 @@ void main() {
     expect(FederPip.isOpen(PipKind.note), isFalse);
   });
 
-  testWidgets('Knopfleiste: Griff lang drücken und über die Mitte ziehen legt sie an den linken Rand', (tester) async {
+  testWidgets('Dock: Ecke holt es hoch, Nadel gibt ihm eigenen Platz, bei Video nur die Ecke', (tester) async {
+    await pumpApp(tester);
+    final page = find.byType(Scaffold).first;
+    expect(find.byKey(const Key('dock-panel')), findsNothing);
+    expect(tester.getBottomRight(find.byKey(const Key('dock-handle'))).dx, greaterThan(850));
+
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byKey(const Key('dock-panel'))).dy, moreOrLessEquals(800));
+    // Darübergelegt: die Seite behält ihre Höhe.
+    expect(tester.getSize(page).height, 800);
+
+    await tester.tap(find.byKey(const Key('dock-pin')));
+    await tester.pumpAndSettle();
+    expect(FederDock.pinned, isTrue);
+    expect(find.byKey(const Key('dock-handle')), findsNothing);
+    final bar = tester.getSize(find.byKey(const Key('dock-panel')));
+    expect(tester.getSize(page).height, moreOrLessEquals(800 - bar.height));
+
+    // Video oder Spiel: Platz zurück, Ecke bleibt und holt das Dock trotzdem.
+    FederDock.suppress();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(page).height, 800);
+    expect(find.byKey(const Key('dock-panel')), findsNothing);
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dock-panel')), findsOneWidget);
+    FederDock.release();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(page).height, lessThan(800));
+  });
+
+  testWidgets('Dock: Ecke lang drücken und über die Mitte ziehen legt sie nach links', (tester) async {
     await pumpApp(tester);
     final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-handle'))));
     await tester.pump(const Duration(milliseconds: 700));
-    await g.moveTo(const Offset(450, 300));
-    await g.moveTo(const Offset(40, 300));
+    await g.moveTo(const Offset(40, 780));
     await g.up();
     await tester.pumpAndSettle();
     expect(stows.dockLeft.value, isTrue);
-    // Eingefahren: Leiste liegt links außerhalb, der Griff am linken Rand.
     expect(tester.getTopLeft(find.byKey(const Key('dock-handle'))).dx, lessThan(60));
-    await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(5));
   });
 
-  testWidgets('Knopfleiste: Griff fährt aus und ein, Nadel hält sie, Startseite hält Platz frei', (tester) async {
+  testWidgets('Großes Gerät: Plus legt die Fenster-Knöpfe als zweite Reihe ins Dock', (tester) async {
     await pumpApp(tester);
-    // Eingefahren: Knöpfe außerhalb des Bildschirms, nur der Griff ist da.
-    expect(find.byKey(const Key('dock-handle')), findsOneWidget);
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, greaterThanOrEqualTo(900));
-
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
-
-    // Knöpfe sind halb so groß wie vorher (32).
-    final apps = tester.getSize(find.descendant(of: find.byKey(const Key('dock-apps')), matching: find.byType(Container)).first);
-    expect(apps.width, lessThanOrEqualTo(38.4 + 0.1));
-
-    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.tap(find.byKey(const Key('dock-plus')));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, greaterThanOrEqualTo(900));
-
-    // Wischen nach links zieht sie heraus.
-    await tester.fling(find.byKey(const Key('dock-handle')), const Offset(-120, 0), 800);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
-
-    // Anheften (außerhalb der Startseite): bleibt ausgefahren, auch nach Druck auf den Griff.
-    await tester.tap(find.byKey(const Key('dock-pin')));
-    await tester.pump();
-    expect(FederDock.pinned, isTrue);
-    await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
-
-    // Auf der Startseite gilt eine eigene Nadel (Standard: angeheftet); die Widgets rücken dafür nicht ein.
-    FederDock.dashboard(true);
-    expect(FederDock.pinned, isTrue);
-    FederDock.dashboard(false);
-    expect(FederDock.pinned, isTrue);
+    for (final k in PipKind.values) {
+      expect(find.byKey(Key('dock-window-${k.name}')), findsOneWidget);
+      expect(find.byKey(Key('dock-bubble-${k.name}')), findsNothing);
+    }
+    await tester.tap(find.byKey(const Key('dock-window-calendar')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(FederPip.isOpen(PipKind.calendar), isTrue);
   });
 
   testWidgets('Plus zeigt alle Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {
-    await pumpApp(tester);
+    await pumpApp(tester, const Size(420, 800));
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
     for (final k in PipKind.values) {
@@ -153,7 +158,7 @@ void main() {
     await tester.pump();
     for (final k in PipKind.values) {
       expect(find.byKey(Key('dock-bubble-${k.name}')), findsOneWidget);
-      final u = 32.0 * federButtonScale(const Size(900, 800));
+      final u = 32.0 * federButtonScale(const Size(420, 800));
       expect(tester.getSize(find.byKey(Key('dock-bubble-${k.name}'))), Size(u, u));
     }
 

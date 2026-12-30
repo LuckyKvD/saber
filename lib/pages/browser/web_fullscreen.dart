@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 
@@ -18,6 +19,7 @@ class WebFullscreenController extends ChangeNotifier {
     _done = onDone;
     if (!was) {
       NavSuppress.enter();
+      FederDock.suppress();
       MediaPopup.hide();
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
     }
@@ -47,6 +49,7 @@ class WebFullscreenController extends ChangeNotifier {
     _view = null;
     _done = null;
     scheduleMicrotask(NavSuppress.exit);
+    FederDock.release();
     MediaPopup.unhide();
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   }

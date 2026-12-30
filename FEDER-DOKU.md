@@ -2858,3 +2858,12 @@ Menüband und Dateireiter gehen über die ganze Breite, die Folienübersicht beg
 ## Widget „Gesundheitsverlauf“
 
 Feder-Widget für die Startseite (Bearbeiten → Widget hinzufügen). Vier kleine Diagramme: Schritte (Balken, 30 Tage, Ziellinie), Blutdruck (letzte zehn Messungen des Geräts, sonst Tageswerte aus „Bewegung“), Puls (Tagesmittel als Punkte, 30 Tage) und Gewicht (Balken, 30 Tage, Achse beginnt nicht bei null). Arten ohne Werte fehlen. Tippen auf die Schritte öffnet die Schritte-Übersicht. Der Schalter zum Ausblenden der Gesundheitswerte gilt auch hier.
+
+## Dock am unteren Rand (ersetzt die Knopfleiste am Rand)
+
+- Angeheftet (Nadel) bekommt das Dock eigenen Platz unter der App und verdeckt nichts. Startseite und übrige Bereiche haben je eine eigene Nadel.
+- Sonst bleibt nur die kleine Ecke unten rechts (lang drücken und ziehen: links). Tippen oder nach oben wischen holt das Dock darüber.
+- Bei Video, Spielen, Vorführung und offener Tastatur tritt auch das angeheftete Dock zurück; die Ecke holt es jederzeit.
+- Plus: auf großen Geräten eine zweite Reihe mit den Fenster-Knöpfen im Dock, auf dem Handy schweben sie frei.
+- Die Lage schwebender Knöpfe wird erst beim Loslassen gespeichert.
+

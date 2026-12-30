@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/data/kino/sport_channels.dart';
 import 'package:saber/pages/kino/parliament_section.dart';
 import 'package:saber/components/launcher/media_popup.dart';
@@ -56,6 +57,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   @override
   void initState() {
     super.initState();
+    FederDock.suppress();
     MediaPopup.hide();
     svc.addListener(_changed);
     unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
@@ -148,6 +150,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
 
   @override
   void dispose() {
+    FederDock.release();
     if (_navHidden) NavSuppress.exit();
     _navHidden = false;
     svc.removeListener(_changed);

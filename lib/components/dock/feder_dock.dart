@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/drag_reorder.dart';
@@ -12,6 +13,7 @@ import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/components/settings/dragon_settings_tile.dart';
+import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/default_targets.dart';
@@ -78,11 +80,11 @@ abstract class DockActions {
   static Future<void> Function()? contact;
 }
 
-/// Knopfleiste am rechten Rand über der ganzen App (Apps, Kamera, Sprache, Wählen, Plus).
-/// Eingefahren ist nur ein kleiner Griff zu sehen; Tippen oder Ziehen fährt sie aus und ein.
-/// Mit der Nadel bleibt sie ausgefahren (getrennt für die Startseite und für alle anderen Bereiche).
-/// Der Plus-Knopf schaltet fünf frei setzbare Knöpfe für die schwebenden Fenster
-/// (E-Mail, Kalender, To-Do, Kontakte) ein und aus.
+/// Dock am unteren Rand (Favoriten, Kamera, Sprache, Wählen, Plus).
+/// Mit der Nadel angeheftet bekommt es eigenen Platz unter der App (getrennt für die Startseite und alle
+/// anderen Bereiche). Sonst bleibt nur eine kleine Ecke, mit der man es jederzeit hochholt – auch bei
+/// Video, Spielen und offener Tastatur, wo auch das angeheftete Dock zurücktritt.
+/// Plus zeigt die Fenster-Knöpfe: auf großen Geräten als zweite Reihe im Dock, auf dem Handy frei schwebend.
 abstract class FederDock {
   static OverlayEntry? _entry;
   static var _dashCount = 0;
@@ -91,14 +93,41 @@ abstract class FederDock {
 
   /// Maße gelten für Faktor 1 (Handy); [DockHost] setzt den Faktor je Bildschirm (Tablets 1,2).
   static double s = 1;
-  static double get panelWidth => 40 * s;
-  static double get handleWidth => 14 * s;
+  static double get handleWidth => 44 * s;
+  static double get handleHeight => 18 * s;
   static double get button => 32 * s;
   static double get cell => 38 * s;
 
   static bool get onDashboard => _dashCount > 0;
 
   static bool get pinned => onDashboard ? stows.dockPinDash.value : stows.dockPinOther.value;
+
+  static var _quiet = 0;
+
+  /// Video, Spiel oder Vorführung läuft: Das Dock tritt zurück, die Ecke bleibt.
+  static bool get suppressed => _quiet > 0 || DynamicMaterialApp.isFullscreen;
+
+  static void suppress() {
+    if (_quiet++ == 0) _open.value = false;
+    _update();
+  }
+
+  static void release() {
+    if (_quiet > 0) _quiet--;
+    _update();
+  }
+
+  /// Große Geräte nehmen die Fenster-Knöpfe ins Dock.
+  static bool largeScreen(Size screen) => federButtonScale(screen) > 1;
+
+  /// Ob das Dock eigenen Platz unter der App bekommt.
+  static bool reserves(MediaQueryData media) => isInstalled && pinned && !suppressed && media.viewInsets.bottom == 0;
+
+  /// Höhe des Docks ohne den Rand des Systems.
+  static double barHeight(Size screen) {
+    s = federButtonScale(screen);
+    return (stows.dockBubbles.value && largeScreen(screen) ? 2 : 1) * cell + 8;
+  }
 
   /// Die Startseite meldet sich an und ab (zählt, weil beim Seitenwechsel beide kurz zugleich da sind).
   static void dashboard(bool mounted) {
@@ -107,7 +136,13 @@ abstract class FederDock {
   }
 
   static void _update() {
-    _tick.value++;
+    // Anmelden und Abmelden geschieht auch mitten im Aufbau; dann erst danach neu zeichnen.
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) => _tick.value++);
+    } else {
+      _tick.value++;
+    }
   }
 
   static void setPinned(bool v) {
@@ -332,6 +367,77 @@ abstract class FederDock {
   }
 }
 
+/// Alles, wovon das Aussehen des Docks abhängt.
+Listenable _dockState() => Listenable.merge([
+  FederDock._open,
+  FederDock._tick,
+  stows.dockPinDash,
+  stows.dockPinOther,
+  stows.dockBubbles,
+  stows.dockBubblePos,
+  stows.dockBubbleGroup,
+  stows.dockLeft,
+  stows.dockOrder,
+  stows.dragon,
+  stows.popupDnd,
+  ...[for (final k in PipKind.values) FederPip.notifier(k)],
+  MailBadge.unread,
+]);
+
+/// Macht unter der App Platz für das angeheftete Dock. Gehört in den `builder` der App.
+class DockSpace extends StatefulWidget {
+  const DockSpace({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<DockSpace> createState() => _DockSpaceState();
+}
+
+class _DockSpaceState extends State<DockSpace> {
+  late final Listenable _all = _dockState();
+  late final _entry = OverlayEntry(
+    builder: (context) => ListenableBuilder(listenable: _all, builder: (context, _) => const DockBar(docked: true)),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    DynamicMaterialApp.addFullscreenListener(FederDock._update);
+  }
+
+  @override
+  void dispose() {
+    DynamicMaterialApp.removeFullscreenListener(FederDock._update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _all,
+    child: widget.child,
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final reserve = FederDock.reserves(media);
+      final height = reserve ? FederDock.barHeight(media.size) + media.viewPadding.bottom : 0.0;
+      // Die App bleibt immer an derselben Stelle im Baum, damit sie beim Anheften nicht neu aufgebaut wird.
+      return Stack(
+        children: [
+          Positioned.fill(
+            bottom: height,
+            child: MediaQuery(
+              data: reserve ? media.removePadding(removeBottom: true).removeViewPadding(removeBottom: true) : media,
+              child: child!,
+            ),
+          ),
+          if (reserve) Positioned(left: 0, right: 0, bottom: 0, height: height, child: Overlay(initialEntries: [_entry])),
+        ],
+      );
+    },
+  );
+}
+
+/// Liegt über der App: die Ecke, das hochgeholte Dock und auf dem Handy die schwebenden Fenster-Knöpfe.
 class DockHost extends StatefulWidget {
   const DockHost({super.key});
 
@@ -340,141 +446,213 @@ class DockHost extends StatefulWidget {
 }
 
 class _DockHostState extends State<DockHost> {
-  var _y0 = 0.5;
-
-  late final Listenable _all = Listenable.merge([
-    FederDock._open,
-    FederDock._tick,
-    stows.dockPinDash,
-    stows.dockPinOther,
-    stows.dockY,
-    stows.dockBubbles,
-    stows.dockBubblePos,
-    stows.dockBubbleGroup,
-    stows.dockLeft,
-    stows.dockOrder,
-    stows.dragon,
-    stows.popupDnd,
-    ...[for (final k in PipKind.values) FederPip.notifier(k)],
-    MailBadge.unread,
-  ]);
+  late final Listenable _all = _dockState();
+  PipKind? _dragKind;
+  Offset? _drag;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _all,
       builder: (context, _) {
-        final screen = MediaQuery.sizeOf(context);
+        final media = MediaQuery.of(context);
+        final screen = media.size;
         FederDock.s = federButtonScale(screen);
-        final open = FederDock._open.value || FederDock.pinned;
-        const items = 8; // Nadel + sieben Knöpfe
-        final panelH = items * FederDock.cell + 8;
-        final top = (stows.dockY.value * screen.height).clamp(8.0, (screen.height - panelH - 8).clamp(8.0, double.infinity)).toDouble();
+        final reserved = FederDock.reserves(media);
+        final open = !reserved && FederDock._open.value;
+        final bottom = media.viewInsets.bottom > 0 ? media.viewInsets.bottom : media.viewPadding.bottom;
+        final left = stows.dockLeft.value;
         return Stack(
           children: [
-            if (stows.dockBubbles.value)
+            if (stows.dockBubbles.value && !FederDock.largeScreen(screen) && !FederDock.suppressed)
               for (final k in PipKind.values) _bubble(context, k, screen),
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              left: stows.dockLeft.value ? (open ? 0 : -FederDock.panelWidth) : null,
-              right: stows.dockLeft.value ? null : (open ? 0 : -FederDock.panelWidth),
-              top: top,
-              child: _bar(context, open, panelH),
-            ),
+            if (open)
+              Positioned(left: 0, right: 0, bottom: bottom, child: const DockBar(docked: false)),
+            if (!reserved)
+              Positioned(
+                left: left ? 8 : null,
+                right: left ? null : 8,
+                bottom: bottom + (open ? FederDock.barHeight(screen) : 0),
+                child: _handle(context, open, screen.width),
+              ),
           ],
         );
       },
     );
   }
 
-  Widget _bar(BuildContext context, bool open, double panelH) {
-    final screenH = MediaQuery.sizeOf(context).height;
-    final left = stows.dockLeft.value;
-    final screenW = MediaQuery.sizeOf(context).width;
-    final handle = _handle(context, open, panelH, left, screenH, screenW);
-    final panel = _panel(context, panelH, left);
-    return Row(
-      key: const Key('dock-bar'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: left ? [panel, handle] : [handle, panel],
+  /// Die kleine Ecke: Tippen oder nach oben wischen holt das Dock, lang drücken und ziehen legt sie
+  /// nach links oder rechts.
+  Widget _handle(BuildContext context, bool open, double screenW) {
+    final scheme = Theme.of(context).colorScheme;
+    final faint = !open && FederDock.suppressed;
+    return GestureDetector(
+      key: const Key('dock-handle'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => FederDock._open.value = !FederDock._open.value,
+      onVerticalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -80) FederDock._open.value = true;
+        if (v > 80) FederDock._open.value = false;
+      },
+      onLongPressStart: (_) => HapticFeedback.selectionClick(),
+      onLongPressEnd: (d) => stows.dockLeft.value = d.globalPosition.dx < screenW / 2,
+      child: Opacity(
+        opacity: faint ? 0.35 : 1,
+        child: Container(
+          width: FederDock.handleWidth,
+          height: FederDock.handleHeight,
+          decoration: BoxDecoration(
+            color: scheme.secondaryContainer.withValues(alpha: 0.92),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+            boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
+          ),
+          child: Icon(open ? Icons.expand_more : Icons.expand_less, size: 16 * FederDock.s, color: scheme.onSecondaryContainer),
+        ),
+      ),
     );
   }
 
-  Widget _handle(BuildContext context, bool open, double panelH, bool left, double screenH, double screenW) {
+  /// Frei setzbarer Knopf für ein schwebendes Fenster: antippen öffnet/schließt es, ziehen verschiebt den Knopf.
+  Widget _bubble(BuildContext context, PipKind k, Size screen) {
     final scheme = Theme.of(context).colorScheme;
-    // Griff: Tippen schaltet um, zum Rand hin ziehen fährt ein, vom Rand weg aus.
-    // Langes Drücken und ziehen verschiebt die Höhe und, über die Bildschirmmitte hinaus, den Rand (links/rechts).
-    return Padding(
-      padding: EdgeInsets.only(top: (panelH - 64 * FederDock.s) / 2),
+    final frac = FederDock.bubblePositions()[k]!;
+    final maxX = (screen.width - FederDock.button).clamp(0.0, double.infinity);
+    final maxY = (screen.height - FederDock.button).clamp(0.0, double.infinity);
+    // Während des Ziehens wird nichts gespeichert, erst beim Loslassen.
+    final shift = _drag != null && (_dragKind == k || stows.dockBubbleGroup.value) ? _drag! : Offset.zero;
+    final pos = Offset((frac.dx * maxX + shift.dx).clamp(0.0, maxX), (frac.dy * maxY + shift.dy).clamp(0.0, maxY));
+    final isOpen = FederPip.isOpen(k);
+    Widget icon = Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer);
+    if (k == PipKind.mail) {
+      icon = ValueListenableBuilder<int?>(
+        valueListenable: MailBadge.unread,
+        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer)),
+      );
+    }
+    return Positioned(
+      left: pos.dx,
+      top: pos.dy,
+      width: FederDock.button,
+      height: FederDock.button,
       child: GestureDetector(
-        key: const Key('dock-handle'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => FederDock._open.value = !FederDock._open.value,
-        onHorizontalDragEnd: (d) {
-          final v = (d.primaryVelocity ?? 0) * (left ? -1 : 1);
-          if (v < -80) FederDock._open.value = true;
-          if (v > 80) FederDock._open.value = false;
-        },
-        onLongPressStart: (_) {
-          _y0 = stows.dockY.value;
-          HapticFeedback.selectionClick();
-        },
-        onLongPressMoveUpdate: (d) => stows.dockY.value = (_y0 + d.localOffsetFromOrigin.dy / screenH).clamp(0.02, 0.95),
-        onLongPressEnd: (d) {
-          final toLeft = d.globalPosition.dx < screenW / 2;
-          if (toLeft != stows.dockLeft.value) {
-            stows.dockLeft.value = toLeft;
-            HapticFeedback.mediumImpact();
+        key: Key('dock-bubble-${k.name}'),
+        onTap: () => isOpen ? FederPip.close(k) : FederPip.open(k),
+        onPanStart: (_) => setState(() {
+          _dragKind = k;
+          _drag = Offset.zero;
+        }),
+        onPanUpdate: (d) => setState(() => _drag = (_drag ?? Offset.zero) + d.delta),
+        // Loslassen: speichern und auf die nächste freie Gitterzelle einrasten.
+        onPanEnd: (_) {
+          final delta = _drag ?? Offset.zero;
+          _drag = null;
+          if (stows.dockBubbleGroup.value) {
+            FederDock.moveAllBubbles(delta, screen);
+          } else {
+            final np = Offset(frac.dx * maxX, frac.dy * maxY) + delta;
+            FederDock.setBubblePosition(k, Offset(maxX == 0 ? 0 : np.dx / maxX, maxY == 0 ? 0 : np.dy / maxY));
           }
+          FederDock.snapBubbles(screen, first: k);
+          setState(() {});
         },
-        child: Container(
-          width: FederDock.handleWidth + 8,
-          height: 64 * FederDock.s,
-          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-          child: Container(
-            width: FederDock.handleWidth,
-            height: 64 * FederDock.s,
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer.withValues(alpha: 0.92),
-              borderRadius: left ? const BorderRadius.horizontal(right: Radius.circular(10)) : const BorderRadius.horizontal(left: Radius.circular(10)),
-              boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
-            ),
-            child: Icon(
-              (open != left) ? Icons.chevron_right : Icons.chevron_left,
-              size: 14 * FederDock.s,
-              color: scheme.onSecondaryContainer,
+        // Lang drücken: alle zusammen ziehen oder wieder einzeln.
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          stows.dockBubbleGroup.value = !stows.dockBubbleGroup.value;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
+          );
+        },
+        // Der Tooltip fängt sonst das lange Drücken selbst ab (Gruppenmodus käme nie an).
+        child: Tooltip(
+          message: k.title,
+          triggerMode: TooltipTriggerMode.manual,
+          child: Material(
+            elevation: 6,
+            shape: const CircleBorder(),
+            color: isOpen ? scheme.primary : scheme.primaryContainer,
+            child: Container(
+              decoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
+              child: Center(child: icon),
             ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _panel(BuildContext context, double panelH, bool left) {
+/// Die Reihe der Knöpfe; auf großen Geräten mit Plus zusätzlich die Fenster-Knöpfe darüber.
+class DockBar extends StatelessWidget {
+  const DockBar({super.key, required this.docked});
+
+  /// Angeheftet unter der App (volle Breite) oder darübergelegt (schwebende Tafel).
+  final bool docked;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    FederDock.s = federButtonScale(media.size);
+    final windows = stows.dockBubbles.value && FederDock.largeScreen(media.size);
+    Widget row(List<Widget> children) => SizedBox(
+      height: FederDock.cell,
+      child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: children)),
+    );
+    final panel = Container(
       key: const Key('dock-panel'),
-      width: FederDock.panelWidth,
-      height: panelH,
+      padding: EdgeInsets.fromLTRB(8, 4, 8, 4 + (docked ? media.viewPadding.bottom : 0)),
       decoration: BoxDecoration(
-        color: scheme.secondaryContainer.withValues(alpha: 0.92),
-        borderRadius: left
-            ? const BorderRadius.only(topRight: Radius.circular(12), bottomRight: Radius.circular(12))
-            : const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
+        color: scheme.secondaryContainer.withValues(alpha: docked ? 1 : 0.95),
+        borderRadius: docked ? null : const BorderRadius.vertical(top: Radius.circular(14)),
         boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _pin(context),
-          ..._movable(context),
+          if (windows) row([for (final k in PipKind.values) _window(context, k)]),
+          row([_pin(context), ..._movable(context)]),
         ],
+      ),
+    );
+    return Material(
+      type: MaterialType.transparency,
+      child: docked ? panel : Center(heightFactor: 1, child: panel),
+    );
+  }
+
+  Widget _window(BuildContext context, PipKind k) {
+    final scheme = Theme.of(context).colorScheme;
+    final isOpen = FederPip.isOpen(k);
+    final color = isOpen ? scheme.onPrimary : scheme.onPrimaryContainer;
+    Widget icon = Icon(k.icon, size: 18 * FederDock.s, color: color);
+    if (k == PipKind.mail) {
+      icon = ValueListenableBuilder<int?>(
+        valueListenable: MailBadge.unread,
+        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 18 * FederDock.s, color: color)),
+      );
+    }
+    return Semantics(
+      label: k.title,
+      button: true,
+      child: GestureDetector(
+        key: Key('dock-window-${k.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!FederDock.pinned) FederDock._open.value = false;
+          isOpen ? FederPip.close(k) : FederPip.open(k);
+        },
+        child: SizedBox(
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: Center(child: _round(context, icon, color: isOpen ? scheme.primary : null)),
+        ),
       ),
     );
   }
 
-  /// Die sieben Knöpfe unter der Nadel; lang drücken und ziehen ordnet sie um.
+  /// Die sieben Knöpfe neben der Nadel; lang drücken und ziehen ordnet sie um.
   List<Widget> _movable(BuildContext context) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
@@ -492,18 +670,18 @@ class _DockHostState extends State<DockHost> {
     final still = <String, VoidCallback>{
       'apps': () {
         closeBar();
-        FederDock.openAllApps(context);
+        FederDock.openAllApps(FederDock._ctx ?? context);
       },
       'voice': () {
         closeBar();
-        unawaited(showVoiceSheet(context));
+        unawaited(showVoiceSheet(FederDock._ctx ?? context));
       },
       'figures': () {
         closeBar();
         unawaited(
           showModalBottomSheet<void>(
             useRootNavigator: false,
-            context: context,
+            context: FederDock._ctx ?? context,
             showDragHandle: true,
             isScrollControlled: true,
             constraints: const BoxConstraints(maxWidth: 420),
@@ -539,11 +717,12 @@ class _DockHostState extends State<DockHost> {
       child: IconButton(
         key: const Key('dock-pin'),
         padding: EdgeInsets.zero,
-        tooltip: pinned ? 'Loslösen (fährt wieder ein)' : 'Anheften (bleibt ausgefahren)',
+        tooltip: pinned ? 'Loslösen (nur noch die Ecke)' : 'Anheften (bekommt eigenen Platz)',
         icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSecondaryContainer),
         onPressed: () {
           FederDock.setPinned(!pinned);
-          if (!pinned) FederDock._open.value = true;
+          FederDock._open.value = false;
+          FederDock._update();
         },
       ),
     );
@@ -577,7 +756,7 @@ class _DockHostState extends State<DockHost> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(run(context));
+          unawaited(run(FederDock._ctx ?? context));
         },
         child: SizedBox(width: FederDock.cell, height: FederDock.cell, child: Center(child: _round(context, ic))),
       ),
@@ -596,7 +775,7 @@ class _DockHostState extends State<DockHost> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(FederDock.openCapture(context));
+          unawaited(FederDock.openCapture(FederDock._ctx ?? context));
         },
         child: SizedBox(
           width: FederDock.cell,
@@ -686,65 +865,6 @@ class _DockHostState extends State<DockHost> {
           height: FederDock.cell,
           child: Center(
             child: _round(context, Icon(on ? Icons.close : Icons.add, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Frei setzbarer Knopf für ein schwebendes Fenster: antippen öffnet/schließt es, ziehen verschiebt den Knopf.
-  Widget _bubble(BuildContext context, PipKind k, Size screen) {
-    final scheme = Theme.of(context).colorScheme;
-    final frac = FederDock.bubblePositions()[k]!;
-    final maxX = (screen.width - FederDock.button).clamp(0.0, double.infinity);
-    final maxY = (screen.height - FederDock.button).clamp(0.0, double.infinity);
-    final pos = Offset(frac.dx * maxX, frac.dy * maxY);
-    final isOpen = FederPip.isOpen(k);
-    Widget icon = Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer);
-    if (k == PipKind.mail) {
-      icon = ValueListenableBuilder<int?>(
-        valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer)),
-      );
-    }
-    return Positioned(
-      left: pos.dx,
-      top: pos.dy,
-      width: FederDock.button,
-      height: FederDock.button,
-      child: GestureDetector(
-        key: Key('dock-bubble-${k.name}'),
-        onTap: () => isOpen ? FederPip.close(k) : FederPip.open(k),
-        onPanUpdate: (d) {
-          if (stows.dockBubbleGroup.value) {
-            FederDock.moveAllBubbles(d.delta, screen);
-            return;
-          }
-          final np = pos + d.delta;
-          FederDock.setBubblePosition(k, Offset(maxX == 0 ? 0 : np.dx / maxX, maxY == 0 ? 0 : np.dy / maxY));
-        },
-        // Loslassen: auf die nächste freie Gitterzelle einrasten (einzeln wie in der Gruppe).
-        onPanEnd: (_) => FederDock.snapBubbles(screen, first: k),
-        // Lang drücken: alle zusammen ziehen oder wieder einzeln.
-        onLongPress: () {
-          HapticFeedback.mediumImpact();
-          stows.dockBubbleGroup.value = !stows.dockBubbleGroup.value;
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
-          );
-        },
-        // Der Tooltip fängt sonst das lange Drücken selbst ab (Gruppenmodus käme nie an).
-        child: Tooltip(
-          message: k.title,
-          triggerMode: TooltipTriggerMode.manual,
-          child: Material(
-            elevation: 6,
-            shape: const CircleBorder(),
-            color: isOpen ? scheme.primary : scheme.primaryContainer,
-            child: Container(
-              decoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
-              child: Center(child: icon),
-            ),
           ),
         ),
       ),

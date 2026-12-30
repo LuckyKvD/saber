@@ -1,3 +1,4 @@
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/dragon/dragon_overlay.dart';
 import 'dart:io';
 
@@ -268,6 +269,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
           (_, child) => _WindowsTitleBarWrapper(child: child),
         // ignore: deprecated_member_use (It's marked as deprecated since it's a temporary migration helper.)
         (_, child) => MaterialUiCompatibilityBridge(child: child!),
+        (_, child) => DockSpace(child: child!),
         (_, child) => GlobalNav(router: router, child: child!),
         (_, child) => KinoMiniOverlay(child: child!),
         (_, child) => CallBarOverlay(child: child!),

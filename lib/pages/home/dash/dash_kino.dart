@@ -1,3 +1,4 @@
+import 'package:saber/components/dock/dock_quiet.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
@@ -431,7 +432,7 @@ class KinoWidgetBodyState extends State<KinoWidgetBody> with WidgetsBindingObser
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => KinoFullscreen(playback: pb, muted: _muted, onMute: _toggleMute),
+        builder: (_) => DockQuiet(child: KinoFullscreen(playback: pb, muted: _muted, onMute: _toggleMute)),
       ),
     );
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

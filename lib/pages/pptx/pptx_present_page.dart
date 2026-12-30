@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/second_screen.dart';
@@ -58,6 +59,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   @override
   void initState() {
     super.initState();
+    FederDock.suppress();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _elapsed.value = _clock(_watch.elapsed));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
     unawaited(_keepOn(true));
@@ -70,6 +72,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
 
   @override
   void dispose() {
+    FederDock.release();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _tick?.cancel();
     _elapsed.dispose();
