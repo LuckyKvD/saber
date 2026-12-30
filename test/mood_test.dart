@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -7,6 +9,7 @@ import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/notify/later_dialog.dart';
 import 'package:saber/pages/move/mood_page.dart';
+import 'package:saber/pages/move/mood_prompt.dart';
 
 class _Store implements MoveStore {
   String? text;
@@ -58,6 +61,40 @@ void main() {
     expect(plan.cancel, contains(MoodNotices.idFor(day, MoodSlot.noon)));
     expect(plan.schedule.where((s) => s.slot == MoodSlot.evening), isEmpty);
     expect(MoodLog.lines(r.state, now), isEmpty);
+  });
+
+  test('Fällige Abfrage: die jüngste offene, beantwortet keine', () async {
+    final r = repo(_Exchange(), 'a');
+    await r.load();
+    expect(MoodNotices.due(r, now)?.slot, MoodSlot.noon);
+    // Nachts gilt noch die Abendabfrage vom Vortag.
+    expect(MoodNotices.due(r, DateTime(2030, 6, 11, 1))?.day, day);
+    await MoodLog.save(r, day, MoodSlot.noon, Mood.good, '');
+    expect(MoodNotices.due(r, now), isNull);
+  });
+
+  testWidgets('Fällige Abfrage erscheint von selbst und nach „Später“ erst nach einer halben Stunde wieder', (t) async {
+    addTearDown(MoodPrompt.reset);
+    final r = repo(_Exchange(), 'a');
+    await r.load();
+    late BuildContext context;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+      context = c;
+      return const SizedBox();
+    }))));
+    Future<void> check(DateTime at) async {
+      unawaited(MoodPrompt.check(repo: r, context: context, now: at));
+      await t.pumpAndSettle();
+    }
+
+    await check(now);
+    expect(find.byKey(const Key('mood-dialog')), findsOneWidget);
+    await t.tap(find.text('Später'));
+    await t.pumpAndSettle();
+    await check(now.add(const Duration(minutes: 5)));
+    expect(find.byKey(const Key('mood-dialog')), findsNothing);
+    await check(now.add(const Duration(minutes: 31)));
+    expect(find.byKey(const Key('mood-dialog')), findsOneWidget);
   });
 
   test('Kennungen wiederholen sich im Planungszeitraum nicht', () {

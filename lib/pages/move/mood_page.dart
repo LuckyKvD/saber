@@ -42,21 +42,42 @@ class _PlannedState extends State<_Planned> {
   @override
   Widget build(BuildContext context) => _text == null
       ? const SizedBox.shrink()
-      : ListTile(key: const Key('mood-planned'), dense: true, title: const Text('Bei Android vorgemerkt'), subtitle: Text(_text!));
+      : Column(
+          children: [
+            ListTile(key: const Key('mood-planned'), dense: true, title: const Text('Bei Android vorgemerkt'), subtitle: Text(_text!)),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton(onPressed: () => unawaited(MoodNotices.test(delayed: false)), child: const Text('Probe sofort')),
+                OutlinedButton(onPressed: () => unawaited(MoodNotices.test(delayed: true)), child: const Text('Probe in 1 Minute')),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        );
 }
 
 /// Fragt nach dem Befinden; ein vorhandener Eintrag dieses Geräts wird vorbelegt und ersetzt.
 Future<void> showMoodDialog(BuildContext context, MoveRepo repo, DateTime day, MoodSlot slot) async {
+  // Meldung und Fenster von selbst sollen sich nicht stapeln.
+  if (_dialogOpen) return;
   await repo.load();
   if (!context.mounted) return;
   final dayKey = MoodLog.dayKey(day);
   final old = MoodLog.all(repo.state).where((e) => e.day == dayKey && e.slot == slot).firstOrNull;
-  await showDialog<void>(
-    context: context,
-    useRootNavigator: false,
-    builder: (_) => _MoodDialog(repo, day, slot, old),
-  );
+  _dialogOpen = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (_) => _MoodDialog(repo, day, slot, old),
+    );
+  } finally {
+    _dialogOpen = false;
+  }
 }
+
+var _dialogOpen = false;
 
 class _MoodDialog extends StatefulWidget {
   const _MoodDialog(this.repo, this.day, this.slot, this.old);

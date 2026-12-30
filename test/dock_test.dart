@@ -197,13 +197,30 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('dock-handle'))).dx, lessThan(60));
   });
 
-  testWidgets('Großes Gerät: Plus legt die Fenster-Knöpfe als zweite Reihe ins Dock', (tester) async {
+  testWidgets('Großes Gerät: volle untere Reihe, weitere Apps stehen oben mit Zahl', (tester) async {
+    stows.dockBottom.value = true;
+    addTearDown(() => LauncherApi.badges.value = const {});
+    await pumpApp(tester, const Size(600, 960));
+    final apps = [for (var i = 0; i < 8; i++) LauncherApp(package: 'a.b$i', cls: 'Main', label: 'App $i', profile: 0, work: false)];
+    LauncherApi.apps.value = apps;
+    stows.dockApps.value = jsonEncode([for (final a in apps) a.key]);
+    LauncherApi.badges.value = {'a.b7': 3};
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    final upper = tester.getCenter(find.byKey(const Key('dock-window-mail'))).dy;
+    for (final a in apps) {
+      expect(find.byKey(Key('dock-app-${a.key}')), findsOneWidget);
+    }
+    expect(tester.getCenter(find.byKey(Key('dock-app-${apps.last.key}'))).dy, moreOrLessEquals(upper));
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('Großes Gerät: die Fenster-Knöpfe stehen fest im Dock, ohne Plus', (tester) async {
     stows.dockBottom.value = true;
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('dock-plus')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dock-plus')), findsNothing);
     for (final k in PipKind.values) {
       expect(find.byKey(Key('dock-window-${k.name}')), findsOneWidget);
       expect(find.byKey(Key('dock-bubble-${k.name}')), findsNothing);

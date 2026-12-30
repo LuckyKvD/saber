@@ -11,6 +11,7 @@ import 'package:saber/data/usage/usage_reminder.dart';
 import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/data/usage/usage_tariff.dart';
 import 'package:saber/pages/move/mood_page.dart';
+import 'package:saber/pages/move/mood_prompt.dart';
 import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/attach_shared.dart';
 import 'package:saber/pages/import/open_special.dart';
@@ -304,6 +305,7 @@ Future<void> startNotices() async {
     BirthdayService.instance.start();
     WeekPlanService.instance.start();
     MoodNotices.start();
+    MoodPrompt.start();
     UsageReminder.start();
     n.onNews = (title, lines, payload) => unawaited(showNewsPopup(title, lines, () => unawaited(n.handleTap(payload, null))));
     Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));

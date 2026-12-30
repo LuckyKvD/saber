@@ -57,6 +57,41 @@ abstract class MoodNotices {
     return (schedule: schedule, cancel: cancel);
   }
 
+  /// Die jüngste fällige Abfrage, sofern noch offen und nicht älter als zwölf Stunden.
+  static ({int id, DateTime day, MoodSlot slot})? due(MoveRepo repo, DateTime now) {
+    final config = MoodConfig.of(repo.state);
+    ({DateTime at, DateTime day, MoodSlot slot})? latest;
+    for (var offset = -1; offset <= 0; offset++) {
+      final day = DateTime(now.year, now.month, now.day + offset);
+      for (final slot in MoodSlot.values) {
+        final minute = config.minutes[slot.index];
+        if (minute < 0) continue;
+        final at = _time(day, minute);
+        if (!at.isAfter(now) && (latest == null || at.isAfter(latest.at))) latest = (at: at, day: day, slot: slot);
+      }
+    }
+    if (latest == null || now.difference(latest.at) >= const Duration(hours: 12)) return null;
+    if (MoodLog.answered(repo.state, latest.day, latest.slot)) return null;
+    return (id: idFor(latest.day, latest.slot), day: latest.day, slot: latest.slot);
+  }
+
+  /// Probemeldung zur Fehlersuche: sofort oder in einer Minute (über den Android-Wecker).
+  static const testId = firstId + _ring * 3;
+
+  static Future<void> test({required bool delayed}) async {
+    final platform = Notices.instance.platform;
+    await platform.init();
+    final now = DateTime.now();
+    final request = NoticeRequest(
+      id: delayed ? testId + 1 : testId,
+      title: 'Wie geht es dir?',
+      body: delayed ? 'Probe: eine Minute später' : 'Probe: sofort',
+      channel: NoticeChannel.mood,
+      payload: {'k': 'mood', 'd': MoodLog.dayKey(now), 's': MoodSlot.at(now).name},
+    );
+    delayed ? await platform.schedule(request, now.add(const Duration(minutes: 1))) : await platform.show(request);
+  }
+
   static Future<void> apply(MoveRepo repo) async {
     try {
       await repo.load();

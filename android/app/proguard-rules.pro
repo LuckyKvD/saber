@@ -9,3 +9,7 @@
 # Feder: Offline-Spracherkennung (JNI)
 -keep class com.adilhanney.saber.WhisperNative { *; }
 -keep class com.adilhanney.saber.WhisperNative$Progress { *; }
+
+# Feder: geplante Meldungen werden mit Gson gespeichert und beim Wecker wieder gelesen
+-keepattributes Signature
+-keep class com.dexterous.** { *; }

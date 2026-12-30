@@ -15,7 +15,7 @@ enum NoticeChannel {
   briefing('feder_briefing', 'Briefing', 'Tages-, Wochen- und Monatsbriefing, das du selbst abrufst'),
   birthday('feder_geburtstag', 'Geburtstage', 'Geburtstage deiner Kontakte'),
   week('feder_wochenplan', 'Wochenplan', 'Montags: Rückblick und Vorschläge für die Woche'),
-  mood('feder_befinden', 'Befinden', 'Kurze Frage, wie es dir geht'),
+  mood('feder_befinden_dringend', 'Befinden (auffällig)', 'Kurze Frage, wie es dir geht'),
   usage('feder_verbrauch', 'Verbrauch', 'Zählerstände zum Monatsende');
 
   const NoticeChannel(this.id, this.label, this.description);
@@ -149,8 +149,8 @@ class LocalNoticePlatform implements NoticePlatform {
       r.channel.id,
       r.channel.label,
       channelDescription: r.channel.description,
-      importance: r.channel == NoticeChannel.calendar ? Importance.high : (r.channel == NoticeChannel.briefing ? Importance.low : Importance.defaultImportance),
-      priority: r.channel == NoticeChannel.calendar ? Priority.high : Priority.defaultPriority,
+      importance: r.channel == NoticeChannel.calendar || r.channel == NoticeChannel.mood ? Importance.high : (r.channel == NoticeChannel.briefing ? Importance.low : Importance.defaultImportance),
+      priority: r.channel == NoticeChannel.calendar || r.channel == NoticeChannel.mood ? Priority.high : Priority.defaultPriority,
       category: switch (r.channel) {
         // Daran erkennt das Meldefenster Termin, Aufgabe oder sonstige Erinnerung.
         NoticeChannel.calendar => switch (r.payload['k']) {

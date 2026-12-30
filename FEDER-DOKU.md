@@ -2898,3 +2898,7 @@ Die Befundart `arzt` nimmt auch sonstige Berichte auf (Auswertungen von Messger�
 Startseiten-Widget: Tage bis zu einem Anlass, danach vorwärts. Mehrere Anlässe zum Wischen, beliebige Emojis füllen die Fläche. Antippen ändert, „+“ legt an. Gespeichert je Gerät in `countdowns`.
 
 Die Dock- und Fenster-Knöpfe (`FederKnob`) sehen aus wie die App-Symbole im „Feder-Stil“ und folgen der Farbmischung.
+
+Dock unten auf großen Geräten: Fenster-Knöpfe fest, kein Plus; eigene Apps füllen erst die untere, dann die obere Reihe. Symbole zeigen die Zahl der Benachrichtigungen.
+
+Befinden: Ist eine Abfrage fällig und offen, fragt Feder zusätzlich selbst mit einem Fenster (nicht bei „Nicht stören“, Video oder Spiel; nach „Später“ erneut in 30 Minuten). Unter „Abfragen und Zeiten“ gibt es zwei Probemeldungen.

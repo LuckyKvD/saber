@@ -28,9 +28,12 @@ abstract class DockApps {
     return [for (final k in keys) ?byKey[k]];
   }
 
-  /// Plätze neben den festen acht Knöpfen.
-  static int free(double width, double cell) => ((width - 16) / cell).floor() - 8;
+  /// Plätze in einer Reihe neben [fixed] festen Knöpfen.
+  static int free(double width, double cell, {int fixed = 8}) => (((width - 16) / cell).floor() - fixed).clamp(0, 99);
 }
+
+/// Zahl der Benachrichtigungen oben rechts am Dock-Symbol.
+Widget dockCount(int n, Widget child) => Badge(isLabelVisible: n > 0, backgroundColor: Colors.red, textColor: Colors.white, label: Text(n > 99 ? '99+' : '$n'), child: child);
 
 /// Ein App-Symbol im Dock: Antippen startet. Lang drücken und ziehen oder ohne Ziehen loslassen regelt das Dock.
 class DockAppButton extends StatefulWidget {
@@ -63,9 +66,13 @@ class _DockAppButtonState extends State<DockAppButton> {
       child: Center(
         child: SizedBox.square(
           dimension: widget.size,
-          child: FutureBuilder(
-            future: _icon,
-            builder: (context, snap) => snap.data == null ? Icon(Icons.android, size: widget.size * 0.8) : Image.memory(snap.data!, gaplessPlayback: true),
+          child: ValueListenableBuilder<Map<String, int>>(
+            valueListenable: LauncherApi.badges,
+            builder: (context, badges, icon) => dockCount(badges[widget.app.package] ?? 0, icon!),
+            child: FutureBuilder(
+              future: _icon,
+              builder: (context, snap) => snap.data == null ? Icon(Icons.android, size: widget.size * 0.8) : Image.memory(snap.data!, gaplessPlayback: true),
+            ),
           ),
         ),
       ),

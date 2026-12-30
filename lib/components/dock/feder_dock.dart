@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -129,13 +128,22 @@ abstract class FederDock {
   /// Fenster-Knöpfe im Dock: auf großen Geräten immer, auf dem Handy nach Wahl.
   static bool windowsInDock(Size screen) => largeScreen(screen) || stows.dockPhoneWindows.value;
 
+  /// Zweite Reihe mit den Fenster-Knöpfen: auf großen Geräten fest, auf dem Handy nach Wahl und per Plus.
+  static bool windowRow(Size screen) => largeScreen(screen) || (stows.dockBubbles.value && stows.dockPhoneWindows.value);
+
+  /// Plätze für eigene Apps: unten neben den festen Knöpfen, auf großen Geräten auch oben neben den Fenstern.
+  static ({int lower, int upper}) appSlots(Size screen) {
+    final large = largeScreen(screen);
+    return (lower: DockApps.free(screen.width, cell, fixed: large ? 7 : 8), upper: large ? DockApps.free(screen.width, cell, fixed: PipKind.values.length) : 0);
+  }
+
   /// Ob das Dock eigenen Platz unter der App bekommt.
   static bool reserves(MediaQueryData media) => isInstalled && bottomDock && pinned && !suppressed && media.viewInsets.bottom == 0;
 
   /// Höhe des Docks ohne den Rand des Systems.
   static double barHeight(Size screen) {
     s = federButtonScale(screen);
-    return (stows.dockBubbles.value && windowsInDock(screen) ? 2 : 1) * cell + 8;
+    return (windowRow(screen) ? 2 : 1) * cell + 8;
   }
 
   /// Die Startseite meldet sich an und ab (zählt, weil beim Seitenwechsel beide kurz zugleich da sind).
@@ -375,6 +383,10 @@ abstract class FederDock {
     stows.dockBubblePos.value = jsonEncode({for (final e in all.entries) e.key.name: [e.value.dx, e.value.dy]});
   }
 }
+
+Widget _mailCount(PipKind k, Widget child) => k != PipKind.mail
+    ? child
+    : ValueListenableBuilder<int?>(valueListenable: MailBadge.unread, builder: (_, n, _) => dockCount(n ?? 0, child));
 
 /// Alles, wovon das Aussehen des Docks abhängt.
 Listenable _dockState() => Listenable.merge([
@@ -648,13 +660,7 @@ class _DockHostState extends State<DockHost> {
     final shift = _drag != null && (_dragKind == k || stows.dockBubbleGroup.value) ? _drag! : Offset.zero;
     final pos = Offset((frac.dx * maxX + shift.dx).clamp(0.0, maxX), (frac.dy * maxY + shift.dy).clamp(0.0, maxY));
     final isOpen = FederPip.isOpen(k);
-    Widget icon = Icon(k.icon, size: 17 * FederDock.s);
-    if (k == PipKind.mail) {
-      icon = ValueListenableBuilder<int?>(
-        valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s)),
-      );
-    }
+    final Widget icon = Icon(k.icon, size: 17 * FederDock.s);
     return Positioned(
       left: pos.dx,
       top: pos.dy,
@@ -693,7 +699,7 @@ class _DockHostState extends State<DockHost> {
         child: Tooltip(
           message: k.title,
           triggerMode: TooltipTriggerMode.manual,
-          child: Material(
+          child: _mailCount(k, Material(
             elevation: 6,
             shape: const CircleBorder(),
             color: Colors.transparent,
@@ -701,7 +707,7 @@ class _DockHostState extends State<DockHost> {
               foregroundDecoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
               child: FederKnob(size: FederDock.button, active: isOpen, child: icon),
             ),
-          ),
+          )),
         ),
       ),
     );
@@ -726,7 +732,14 @@ class DockBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     FederDock.s = federButtonScale(media.size);
     if (side) return _sidePanel(context);
-    final windows = stows.dockBubbles.value && FederDock.windowsInDock(media.size);
+    final windows = FederDock.windowRow(media.size);
+    final slots = FederDock.appSlots(media.size);
+    final apps = DockApps.installed();
+    final lower = apps.take(slots.lower).toList();
+    final upper = apps.skip(lower.length).take(windows ? slots.upper : 0).toList();
+    final total = slots.lower + (windows ? slots.upper : 0);
+    final add = apps.length < total ? _addApp(context, total) : null;
+    final addBelow = lower.length < slots.lower;
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
       child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: children)),
@@ -742,8 +755,9 @@ class DockBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (windows) row(_windows(context)),
-          row([_pin(context), ..._movable(context, media.size.width), if (_addApp(context, media.size.width) case final add?) add]),
+          if (windows) row([..._windows(context, upper), if (add != null && !addBelow) add]),
+          // Große Geräte haben die Fenster-Knöpfe fest im Dock, das Plus/X entfällt dort.
+          row([_pin(context), ..._movable(context, lower, plus: !FederDock.largeScreen(media.size)), if (add != null && addBelow) add]),
         ],
       ),
     );
@@ -769,7 +783,7 @@ class DockBar extends StatelessWidget {
               : const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
           boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
         ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context, null)]),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context, const [], plus: true)]),
       ),
     );
   }
@@ -787,9 +801,7 @@ class DockBar extends StatelessWidget {
   );
 
   /// „App ins Dock legen“, solange neben den Knöpfen Platz ist.
-  Widget? _addApp(BuildContext context, double width) {
-    final free = DockApps.free(width, FederDock.cell);
-    if (DockApps.installed().length >= free) return null;
+  Widget _addApp(BuildContext context, int max) {
     return SizedBox(
       key: const Key('dock-app-add'),
       width: FederDock.cell,
@@ -801,16 +813,20 @@ class DockBar extends StatelessWidget {
         onPressed: () {
           final ctx = FederDock._ctx ?? context;
           if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(showDockAppPicker(ctx, max: free));
+          unawaited(showDockAppPicker(ctx, max: max));
         },
       ),
     );
   }
 
   /// Fenster-Knöpfe im Dock; lang drücken und ziehen ordnet sie um.
-  List<Widget> _windows(BuildContext context) {
-    final byName = {for (final k in PipKind.values) k.name: k};
-    final order = applyOrder(byName.keys.toList(), stows.dockWindowOrder.value);
+  List<Widget> _windows(BuildContext context, List<LauncherApp> apps) {
+    final items = <String, Widget>{
+      for (final k in PipKind.values) k.name: _window(context, k),
+      for (final a in apps) 'app:${a.key}': _app(context, a),
+    };
+    final still = <String, VoidCallback>{for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a))};
+    final order = applyOrder(items.keys.toList(), stows.dockWindowOrder.value);
     return [
       for (final n in order)
         SizedBox(
@@ -819,8 +835,9 @@ class DockBar extends StatelessWidget {
           child: DragReorder(
             group: 'dock-windows',
             id: n,
+            onStill: still[n],
             onMove: (from, to) => stows.dockWindowOrder.value = jsonEncode(moveId(order, from, to)),
-            child: _window(context, byName[n]!),
+            child: items[n]!,
           ),
         ),
     ];
@@ -844,13 +861,7 @@ class DockBar extends StatelessWidget {
 
   Widget _window(BuildContext context, PipKind k) {
     final isOpen = FederPip.isOpen(k);
-    Widget icon = Icon(k.icon, size: 18 * FederDock.s);
-    if (k == PipKind.mail) {
-      icon = ValueListenableBuilder<int?>(
-        valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 18 * FederDock.s)),
-      );
-    }
+    final Widget icon = Icon(k.icon, size: 18 * FederDock.s);
     return Semantics(
       label: k.title,
       button: true,
@@ -864,15 +875,15 @@ class DockBar extends StatelessWidget {
         child: SizedBox(
           width: FederDock.cell,
           height: FederDock.cell,
-          child: Center(child: _round(context, icon, active: isOpen)),
+          child: Center(child: _mailCount(k, _round(context, icon, active: isOpen))),
         ),
       ),
     );
   }
 
   /// Die sieben Knöpfe neben der Nadel; lang drücken und ziehen ordnet sie um.
-  /// [width] gesetzt = Dock unten: Dort stehen eigene Apps in derselben Reihe und lassen sich mit verschieben.
-  List<Widget> _movable(BuildContext context, double? width) {
+  /// [apps] stehen beim Dock unten in derselben Reihe und lassen sich mit verschieben.
+  List<Widget> _movable(BuildContext context, List<LauncherApp> apps, {required bool plus}) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
@@ -884,9 +895,8 @@ class DockBar extends StatelessWidget {
       'voice': _mic(context),
       'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
       'figures': _figures(context),
-      'plus': _plus(context),
+      if (plus) 'plus': _plus(context),
     };
-    final apps = width == null ? const <LauncherApp>[] : DockApps.installed().take(math.max(0, DockApps.free(width, FederDock.cell))).toList();
     for (final a in apps) {
       buttons['app:${a.key}'] = _app(context, a);
     }
@@ -960,11 +970,12 @@ class DockBar extends StatelessWidget {
   );
 
   Widget _btn(BuildContext context, Key key, IconData icon, String tip, Future<void> Function(BuildContext) run, {bool badge = false}) {
-    Widget ic = Icon(icon, size: 18 * FederDock.s);
+    Widget knob = _round(context, Icon(icon, size: 18 * FederDock.s));
     if (badge) {
-      ic = ValueListenableBuilder<Map<String, int>>(
+      final plain = knob;
+      knob = ValueListenableBuilder<Map<String, int>>(
         valueListenable: LauncherApi.badges,
-        builder: (_, m, _) => Badge(isLabelVisible: LauncherFavorites.total(m) > 0, smallSize: 8, backgroundColor: Colors.red, child: Icon(icon, size: 18 * FederDock.s)),
+        builder: (_, m, _) => dockCount(LauncherFavorites.total(m), plain),
       );
     }
     return Semantics(
@@ -977,7 +988,7 @@ class DockBar extends StatelessWidget {
           if (!FederDock.pinned) FederDock._open.value = false;
           unawaited(run(FederDock._ctx ?? context));
         },
-        child: SizedBox(width: FederDock.cell, height: FederDock.cell, child: Center(child: _round(context, ic))),
+        child: SizedBox(width: FederDock.cell, height: FederDock.cell, child: Center(child: knob)),
       ),
     );
   }
