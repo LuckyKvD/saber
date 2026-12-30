@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/pip_windows.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/ai/ai_ask_page.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(FlavorConfig.setupFromEnvironment);
   FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({});
   tearDown(() {
