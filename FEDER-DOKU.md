@@ -2874,7 +2874,7 @@ Einstellungen → Startbildschirm → „Dock unten“: an = Dock unten, aus = K
 
 Antippen: Das Männchen rennt aus dem Bild und kommt nach 8 bis 15 Sekunden wieder, im Anrufbildschirm und über anderen Apps.
 
-## Verschieben, Handy-Wahl und Farbmischungen
+## Verschieben, Handy-Wahl und Farbmischungen (2.14.0)
 
 - Dock: Knöpfe, Apps und Fenster-Knöpfe per langem Drücken und Ziehen umordnen.
 - Handy: Einstellungen → „Handy: Fenster-Knöpfe ins Dock“ (sonst schweben sie frei).
