@@ -884,6 +884,12 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Kino: Stand, auf den die eigene Senderliste nachgezogen wurde (`LiveTv.version`).
+  final kinoLiveVersion = PlainStow(
+    'kinoLiveVersion',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Kino: geänderte Adressen der Parlaments-Übertragungen (JSON, Name → Adresse).
   final parliamentUrls = PlainStow(
     'parliamentUrls',

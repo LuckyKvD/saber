@@ -103,10 +103,31 @@ void main() {
     expect(find.byKey(const Key('mt-error')), findsOneWidget);
   });
 
+  test('Live: gespeicherte Liste wird zum Jahreswechsel einmal nachgezogen', () {
+    var store = jsonEncode([
+      {'n': 'ZDFneo', 'u': LiveTv.defaults.firstWhere((c) => c.name == 'neo').url},
+      {'n': 'ZDFinfo', 'u': 'https://eigen.example/i.m3u8'},
+      {'n': 'tagesschau24', 'u': 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8'},
+    ]);
+    var seen = 0;
+    LiveTv.read = () => store;
+    LiveTv.write = (v) => store = v;
+    LiveTv.readVersion = () => seen;
+    LiveTv.writeVersion = (v) => seen = v;
+    expect(LiveTv.all().map((c) => c.name), ['neo', 'ZDFinfo', 'phoenix', 'DW Deutsch']);
+    expect(seen, LiveTv.version);
+    // Danach Gelöschtes kommt nicht wieder.
+    LiveTv.remove(const LiveChannel('phoenix', ''));
+    expect(LiveTv.all().map((c) => c.name), isNot(contains('phoenix')));
+  });
+
   test('Live: Startliste, hinzufügen, ändern, löschen, wiederherstellen', () {
     var store = '';
     LiveTv.read = () => store;
     LiveTv.write = (v) => store = v;
+    var seen = 0;
+    LiveTv.readVersion = () => seen;
+    LiveTv.writeVersion = (v) => seen = v;
     final names = LiveTv.all().map((c) => c.name).toList();
     expect(names, containsAll(['Das Erste', 'ZDF', 'Arte', 'NDR Niedersachsen', 'SWR RP', 'hr', 'WDR Köln', 'MDR Sachsen']));
     expect(LiveTv.all().every((c) => c.valid), isTrue);

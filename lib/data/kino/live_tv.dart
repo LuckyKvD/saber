@@ -27,8 +27,9 @@ abstract class MediathekSecure {
 }
 
 abstract class LiveTv {
-  /// Startliste. Stand der Adressen: iptv-org (Dezember 2026), von hier aus nicht abgespielt; Sender ändern sie
-  /// gelegentlich. Alles ist in der App änderbar und löschbar. „Geo-blocked“ in der Quelle = nur aus Deutschland.
+  /// Startliste. Stand der Adressen: iptv-org und öffentliche Senderlisten (Dezember 2026), von hier aus nicht
+  /// abgespielt; Sender ändern sie gelegentlich. Zum Jahreswechsel 2026/27 entfallen tagesschau24, ONE und ARD alpha;
+  /// aus ZDFneo und ZDFinfo werden neo und info (gemeinsam von ARD und ZDF). Alles ist in der App änderbar und löschbar. „Geo-blocked“ in der Quelle = nur aus Deutschland.
   static const defaults = [
     LiveChannel('Das Erste', 'https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8'),
     LiveChannel('ZDF', 'https://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8'),
@@ -41,11 +42,39 @@ abstract class LiveTv {
     LiveChannel('MDR Sachsen', 'https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/index.m3u8'),
     LiveChannel('MDR Sachsen-Anhalt', 'https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/index.m3u8'),
     LiveChannel('MDR Thüringen', 'https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/index.m3u8'),
-    LiveChannel('ZDFneo', 'https://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8'),
-    LiveChannel('ZDFinfo', 'https://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8'),
+    LiveChannel('neo', _neo),
+    LiveChannel('info', _info),
+    LiveChannel('phoenix', 'https://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8'),
     LiveChannel('3sat', 'https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8'),
-    LiveChannel('tagesschau24', 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8'),
+    LiveChannel('DW Deutsch', 'https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8'),
   ];
+
+  static const _neo = 'https://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8';
+  static const _info = 'https://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8';
+  static const _closed = 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8';
+
+  /// Stand der Senderliste; eine selbst geänderte Liste wird einmal nachgezogen.
+  static const version = 1;
+  static int Function() readVersion = () => stows.kinoLiveVersion.value;
+  static void Function(int) writeVersion = (v) => stows.kinoLiveVersion.value = v;
+
+  /// Zieht eine gespeicherte Liste nach: eingestellter Sender raus, neue Namen, neue Sender hinten an.
+  /// Eigene Adressen und Namen bleiben, wie sie sind.
+  static List<LiveChannel> upgrade(List<LiveChannel> old) {
+    final out = [
+      for (final c in old)
+        if (c.url != _closed)
+          if (c.name == 'ZDFneo' && c.url == _neo)
+            const LiveChannel('neo', _neo)
+          else if (c.name == 'ZDFinfo' && c.url == _info)
+            const LiveChannel('info', _info)
+          else
+            c,
+    ];
+    final names = {for (final c in out) c.name.toLowerCase()};
+    out.addAll([for (final c in defaults) if ((c.name == 'phoenix' || c.name == 'DW Deutsch') && !names.contains(c.name.toLowerCase())) c]);
+    return out;
+  }
 
   /// Speicher; in Tests austauschbar. Leer = noch nie geändert → Startliste.
   static String Function() read = () => stows.kinoLiveCustom.value;
@@ -56,16 +85,24 @@ abstract class LiveTv {
     final raw = read();
     if (raw.isEmpty) return List.of(defaults);
     try {
-      return [
+      final list = [
         for (final e in jsonDecode(raw) as List)
           if (e is Map && e['n'] is String && e['u'] is String) LiveChannel(e['n'] as String, e['u'] as String),
       ];
+      // Eine leere Liste ist so gewollt und bleibt leer.
+      if (readVersion() >= version || list.isEmpty) return list;
+      final upgraded = upgrade(list);
+      _save(upgraded);
+      return upgraded;
     } on Object {
       return List.of(defaults);
     }
   }
 
-  static void _save(List<LiveChannel> l) => write(jsonEncode([for (final x in l) x.toJson()]));
+  static void _save(List<LiveChannel> l) {
+    writeVersion(version);
+    write(jsonEncode([for (final x in l) x.toJson()]));
+  }
 
   /// Neuer Sender; gleicher Name (ohne Groß-/Kleinschreibung) ersetzt den vorhandenen an derselben Stelle.
   static void add(LiveChannel c) {
