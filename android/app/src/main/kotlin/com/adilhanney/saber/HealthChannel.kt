@@ -52,6 +52,7 @@ class HealthChannel(private val activity: ComponentActivity) {
                         val back = call.argument<Int>("back") ?: 0
                         work(result) { runBlocking { HealthDays.read(activity, days, back) } }
                     }
+                    "bpRecent" -> work(result) { mapOf("list" to runBlocking { HealthSteps.recentPressure(activity) }) }
                     "ranking" -> {
                         HealthSteps.saveRanking(activity, call.argument<List<String>>("apps") ?: emptyList())
                         work(result) { snapshot(true) }

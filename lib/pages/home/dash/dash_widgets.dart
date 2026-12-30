@@ -35,6 +35,7 @@ import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
+import 'package:saber/pages/home/dash/dash_health_trend.dart';
 import 'package:saber/pages/home/dash/dash_move.dart';
 import 'package:saber/pages/news/news_thumb.dart';
 
@@ -50,6 +51,7 @@ void registerDashWidgets() {
   registerDashExtra();
   registerDashAndroidWidget();
   registerDashHealth();
+  registerDashHealthTrend();
   registerDashMove();
   registerDashBirthdays();
   DashRegistry.register(

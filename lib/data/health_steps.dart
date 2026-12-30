@@ -163,6 +163,23 @@ abstract final class HealthSteps {
     }
   }
 
+  /// Die letzten zehn Blutdruck-Messungen dieses Geräts, alt nach neu.
+  static Future<List<(DateTime, double, double)>> recentPressure() async {
+    if (!Platform.isAndroid) return const [];
+    try {
+      final r = await _channel.invokeMethod<Map<Object?, Object?>>('bpRecent');
+      return [
+        for (final e in (r?['list'] as List? ?? const []))
+          if (e is Map && e['at'] is num && e['sys'] is num && e['dia'] is num)
+            (DateTime.fromMillisecondsSinceEpoch((e['at'] as num).toInt()), (e['sys'] as num).toDouble(), (e['dia'] as num).toDouble()),
+      ];
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
   static Future<void> ranking(List<String> apps) => _call('ranking', {'apps': apps});
 
   /// Zeichnet das Schrittewidget neu (nach einem neuen zusammengeführten Wert).

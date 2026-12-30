@@ -2854,3 +2854,7 @@ Menüband und Dateireiter gehen über die ganze Breite, die Folienübersicht beg
 - **Lineale:** im Dokument oben und links in cm, Null am Rand; Antippen öffnet „Seite einrichten“. Aus- und einschalten unter Ansicht.
 - **Ablage-Auswahl:** überall (Öffnen, Mail-Anhang, Einfügen, Verknüpfen) erst Ordner, darin die Dateien; die Suche geht durch alle Ordner.
 - **Einpassen beim Drucken:** Als Druckbereich zählt nur Sichtbares (Text, Rahmen, farbige Flächen, Diagramme, Bilder). Weiße oder leere Zellen am Rand verkleinern das Blatt nicht mehr.
+
+## Widget „Gesundheitsverlauf“
+
+Feder-Widget für die Startseite (Bearbeiten → Widget hinzufügen). Vier kleine Diagramme: Schritte (Balken, 30 Tage, Ziellinie), Blutdruck (letzte zehn Messungen des Geräts, sonst Tageswerte aus „Bewegung“), Puls (Tagesmittel als Punkte, 30 Tage) und Gewicht (Balken, 30 Tage, Achse beginnt nicht bei null). Arten ohne Werte fehlen. Tippen auf die Schritte öffnet die Schritte-Übersicht. Der Schalter zum Ausblenden der Gesundheitswerte gilt auch hier.

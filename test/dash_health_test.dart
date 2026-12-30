@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/move_state.dart';
+import 'package:saber/pages/home/dash/dash_health_trend.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
@@ -98,5 +101,45 @@ void main() {
     expect(dashHealthColumns(6, 400, 56), 6);
     expect(dashHealthColumns(6, 360, 160), 3);
     expect(dashHealthColumns(4, 100, 320), 1);
+  });
+
+  Future<void> showTrend(WidgetTester tester, HealthTrend? t, {double width = 400}) async {
+    final old = dashHealthTrendLoad;
+    addTearDown(() => dashHealthTrendLoad = old);
+    dashHealthTrendLoad = () async => t;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: SizedBox(width: width, height: 320, child: const DashHealthTrend())))));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  test('Verlauf: zehn Messungen, sonst Tageswerte', () {
+    final now = DateTime(2026, 12, 20, 12);
+    final state = MoveState();
+    final health = MoveHealth(state);
+    final ten = [for (var i = 1; i <= 12; i++) (DateTime(2026, 12, i, 8), 120.0 + i, 80.0)];
+    final t = HealthTrend.from(health, now, measurements: ten);
+    expect(t.measured, isTrue);
+    expect(t.pressure.length, 10);
+    expect(t.pressure.first.$2, 123);
+    expect(HealthTrend.from(health, now).isEmpty, isTrue);
+  });
+
+  testWidgets('Verlauf zeigt vier Diagramme, auch schmal', (tester) async {
+    final now = DateTime.now();
+    final days = [for (var i = 9; i >= 0; i--) (DateTime(now.year, now.month, now.day - i), 70.0 + i)];
+    final t = HealthTrend(steps: days, pulse: days, weight: days, pressure: [for (final d in days) (d.$1, 125.0, 82.0)], goal: 75);
+    for (final width in [400.0, 220.0]) {
+      await showTrend(tester, t, width: width);
+      for (final k in ['schritte', 'blutdruck', 'puls', 'gewicht']) {
+        expect(find.byKey(Key('verlauf-$k')), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('Ø 125/82'), findsOneWidget);
+  });
+
+  testWidgets('Verlauf ohne Werte: Hinweis', (tester) async {
+    await showTrend(tester, const HealthTrend());
+    expect(find.byKey(const Key('dash-verlauf-hinweis')), findsOneWidget);
   });
 }

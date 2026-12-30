@@ -173,6 +173,27 @@ object HealthSteps {
      * (letzte 7 Tage) und durchschnittlicher Puls von heute. Nur, was erlaubt und vorhanden ist; sonst fehlt der Schlüssel.
      * Nichts wird gespeichert oder protokolliert.
      */
+    /** Die letzten [count] Blutdruck-Messungen der letzten 30 Tage, alt nach neu (nur lesend, nur Anzeige). */
+    suspend fun recentPressure(ctx: Context, count: Int = 10): List<Map<String, Any>> {
+        val c = client(ctx.applicationContext) ?: return emptyList()
+        return try {
+            if (PERM_PRESSURE !in c.permissionController.getGrantedPermissions()) return emptyList()
+            val now = Instant.now()
+            val from = now.minusSeconds(30L * 24 * 3600)
+            c.readRecords(
+                ReadRecordsRequest(BloodPressureRecord::class, TimeRangeFilter.between(from, now), ascendingOrder = false, pageSize = count)
+            ).records.take(count).map {
+                mapOf<String, Any>(
+                    "at" to it.time.toEpochMilli(),
+                    "sys" to Math.round(it.systolic.inMillimetersOfMercury).toInt(),
+                    "dia" to Math.round(it.diastolic.inMillimetersOfMercury).toInt(),
+                )
+            }.reversed()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
     suspend fun vitals(ctx: Context): Map<String, Any?> {
         val c = client(ctx.applicationContext) ?: return emptyMap()
         val out = HashMap<String, Any?>()

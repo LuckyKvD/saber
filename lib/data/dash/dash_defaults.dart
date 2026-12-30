@@ -24,6 +24,7 @@ abstract final class DashTypes {
   static const androidWidget = 'android_widget';
   static const gesundheit = 'gesundheit';
   static const bewegung = 'bewegung';
+  static const gesundheitVerlauf = 'gesundheit_verlauf';
   static const geburtstage = 'geburtstage';
 }
 
