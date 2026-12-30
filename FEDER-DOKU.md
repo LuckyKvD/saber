@@ -2880,3 +2880,4 @@ Antippen: Das Männchen rennt aus dem Bild und kommt nach 8 bis 15 Sekunden wied
 - Handy: Einstellungen → „Handy: Fenster-Knöpfe ins Dock“ (sonst schweben sie frei).
 - Einstellungen → „Farbmischung“: Nachtblau und Gold, Waldgrün und Sand, Bordeaux und Creme, Schiefer und Kupfer. Gilt ohne eigene Akzentfarbe. Startbild, Anruf-Fenster und Hintergrund-Meldefenster behalten Nachtblau.
 
+Neun weitere Mischungen haben nur ein Aussehen (hell oder dunkel, unabhängig vom Modus): Grund, Fläche, Text, Nebentext und Akzent sind fest vorgegeben, die Leistenfarbe ist daraus abgeleitet (`FederPalette.fixed`).

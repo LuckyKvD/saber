@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:convert';
 
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dock/button_scale.dart';
@@ -372,5 +374,23 @@ void captureTests() {
     expect(find.byKey(const Key('cap-task')), findsOneWidget);
     expect(find.byKey(const Key('cap-contact')), findsOneWidget);
     FederDock.uninstall();
+  });
+
+  test('Farbmischungen: eindeutig, erkennbar und lesbar', () {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    expect({for (final p in FederPalette.all) p.id}.length, FederPalette.all.length);
+    final fixed = FederPalette.all.where((p) => p.fixed).toList();
+    expect(fixed.length, 9);
+    for (final p in fixed) {
+      final s = p.light;
+      expect(FederPalette.of(s)?.id, p.id);
+      for (final (a, b) in [(s.onSurface, s.surface), (s.onSurfaceVariant, s.surface), (s.onPrimary, s.primary), (p.accent, p.bar), (const Color(0xFFD9DFEA), p.bar)]) {
+        expect(contrast(a, b), greaterThan(4.4), reason: p.id);
+      }
+    }
   });
 }

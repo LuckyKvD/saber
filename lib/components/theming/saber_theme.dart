@@ -65,7 +65,17 @@ abstract class SaberTheme {
       cardTheme: _Components.cardTheme(colorScheme),
       cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
       appBarTheme: _Components.appBarTheme,
-      navigationBarTheme: palette != null
+      navigationBarTheme: palette != null && palette.fixed
+          // Helle Schemen hätten sonst dunkle Symbole auf der dunklen Leiste.
+          ? NavigationBarThemeData(
+              backgroundColor: palette.bar,
+              indicatorColor: palette.accent,
+              iconTheme: WidgetStateProperty.resolveWith(
+                (states) => IconThemeData(color: states.contains(WidgetState.selected) ? palette.bar : const Color(0xFFD9DFEA)),
+              ),
+              labelTextStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 12, color: Color(0xFFD9DFEA))),
+            )
+          : palette != null
           ? NavigationBarThemeData(
               backgroundColor: palette.bar,
               indicatorColor: palette.dark.primaryContainer,
