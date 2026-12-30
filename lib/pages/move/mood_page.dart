@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/move/mood_prompt.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/mood_notice.dart';
@@ -10,7 +11,9 @@ import 'package:saber/data/move/move_repo.dart';
 /// Zeigt, was bei Android wirklich vorgemerkt ist: So lässt sich unterscheiden, ob Feder nicht
 /// plant oder das Gerät die Meldung unterdrückt.
 class _Planned extends StatefulWidget {
-  const _Planned();
+  const _Planned(this.repo);
+
+  final MoveRepo repo;
 
   @override
   State<_Planned> createState() => _PlannedState();
@@ -48,8 +51,8 @@ class _PlannedState extends State<_Planned> {
             Wrap(
               spacing: 8,
               children: [
-                OutlinedButton(onPressed: () => unawaited(MoodNotices.test(delayed: false)), child: const Text('Probe sofort')),
-                OutlinedButton(onPressed: () => unawaited(MoodNotices.test(delayed: true)), child: const Text('Probe in 1 Minute')),
+                OutlinedButton(onPressed: () => unawaited(MoodPrompt.test(widget.repo, delayed: false)), child: const Text('Probe sofort')),
+                OutlinedButton(onPressed: () => unawaited(MoodPrompt.test(widget.repo, delayed: true)), child: const Text('Probe in 1 Minute')),
               ],
             ),
             const SizedBox(height: 8),
@@ -228,7 +231,7 @@ class MoodPage extends StatelessWidget {
                     value: config.ai,
                     onChanged: (on) => unawaited(repo.set(MoodLog.configKey, MoodConfig(config.minutes, ai: on).toJson())),
                   ),
-                  const _Planned(),
+                  _Planned(repo),
                 ],
               ),
             ),
