@@ -127,7 +127,7 @@ class _DockAppPickerState extends State<_DockAppPicker> {
                     value: on,
                     onChanged: !on && chosen.length >= widget.max
                         ? null
-                        : (v) => setState(() => DockApps.save(v == true ? [...chosen, a.key] : [...chosen]..remove(a.key))),
+                        : (v) => setState(() => DockApps.save(v == true ? [...chosen, a.key] : [for (final k in chosen) if (k != a.key) k])),
                   );
                 },
               ),
