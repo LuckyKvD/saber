@@ -2922,3 +2922,7 @@ Hinweis: `video_player` ist nicht in `pubspec.lock` festgehalten; die Prüfung g
 
 - Knöpfe zum Umschalten der Videodarstellung und für Messwerte entfernt.
 - Befinden-Fenster in Feder hängt nicht mehr am Vollbild-Merker.
+
+## Feste Paketstände
+
+Alle drei Abläufe holen die Pakete mit `scripts/pub_locked.sh` genau nach `feder.lock` (Version, Git-Stand, Prüfsumme) und brechen bei Abweichungen ab. Neue oder neuere Pakete kommen nur durch eine bewusst erneuerte `feder.lock`; die Änderung daran ist im Verlauf sichtbar. Nicht erfasst sind Gradle-Abhängigkeiten.

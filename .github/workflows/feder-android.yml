@@ -68,7 +68,7 @@ jobs:
 
       - name: Aufgelöste Paketversionen (zum Festnageln in pubspec.yaml)
         run: |
-          flutter pub get > /dev/null
+          ./scripts/pub_locked.sh > /dev/null
           for p in cryptography xml flutter_map latlong2 local_auth pdfrx cryptography_flutter; do
             awk -v p="$p" '$1==p":"{f=1} f&&/version:/{print p, $2; exit}' pubspec.lock
           done
@@ -117,6 +117,9 @@ jobs:
         run: |
           BUILD_NR=$((200000 + GITHUB_RUN_NUMBER))
           flutter build apk --build-number=$BUILD_NR --build-name=2.18.1-beta --dart-define=FEDER_BUILD="Feder 2.18.1 - Beta · Build $((GITHUB_RUN_NUMBER - 746)) (${GITHUB_SHA::7})"
+
+      - name: Paketstände unverändert
+        run: cmp pubspec.lock feder.lock
 
       - name: Manifest-Prüfung (nur Information)
         run: |

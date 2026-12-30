@@ -7,6 +7,8 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/feder-kotlin.yml"
+      - "feder.lock"
+      - "scripts/pub_locked.sh"
 
 permissions:
   contents: read
@@ -49,8 +51,11 @@ jobs:
       - run: flutter config --no-cli-animations
       - run: ./patches/pre/remove_proprietary_dependencies.sh
       - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
-      - run: flutter pub get
+      - run: ./scripts/pub_locked.sh
       - run: flutter build apk --debug --config-only
       - name: Kotlin übersetzen
         working-directory: android
         run: ./gradlew :app:compileDebugKotlin
+
+      - name: Paketstände unverändert
+        run: cmp pubspec.lock feder.lock
