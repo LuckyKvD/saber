@@ -57,8 +57,8 @@ void main() {
     Weather.instance.home = null;
   });
 
-  Future<void> pumpApp(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 800));
+  Future<void> pumpApp(WidgetTester tester, [Size size = const Size(900, 800)]) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     FederPip.testBuilders = {for (final k in PipKind.values) k: (_) => Center(child: Text('Inhalt ${k.name}'))};
     addTearDown(() => FederPip.testBuilders = null);
