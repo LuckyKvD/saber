@@ -29,6 +29,7 @@ import 'package:saber/pages/home/dash/dash_kino.dart';
 import 'package:saber/pages/home/dash/dash_note_reminders.dart';
 import 'package:saber/pages/home/dash/dash_android_widget.dart';
 import 'package:saber/pages/home/dash/dash_countdown.dart';
+import 'package:saber/pages/home/dash/dash_quotes.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dashboard_edit.dart' show taskPriorityBucket;
@@ -56,6 +57,7 @@ void registerDashWidgets() {
   registerDashMove();
   registerDashBirthdays();
   registerDashCountdown();
+  registerDashQuotes();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

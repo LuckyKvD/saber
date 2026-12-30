@@ -1261,6 +1261,9 @@ class Stows {
   /// Feder-Widget „Countdown“: Anlässe als JSON-Liste.
   final countdowns = PlainStow('countdowns', '', volatile: !_isOnMainIsolate);
 
+  /// Feder-Widget „Kurse“: beobachtete Wertpapiere als JSON-Liste.
+  final quotes = PlainStow('quotes', '', volatile: !_isOnMainIsolate);
+
   final dashLayouts = PlainStow(
     'dashLayouts',
     '',

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -740,6 +741,15 @@ class DockBar extends StatelessWidget {
     final total = slots.lower + (windows ? slots.upper : 0);
     final add = apps.length < total ? _addApp(context, total) : null;
     final addBelow = lower.length < slots.lower;
+    // Große Geräte haben die Fenster-Knöpfe fest im Dock, das Plus/X entfällt dort.
+    final arranged = _arrange(
+      context,
+      apps: [...lower, ...upper],
+      upper: upper.length,
+      windows: windows,
+      plus: !FederDock.largeScreen(media.size),
+      perRow: DockApps.free(media.size.width, FederDock.cell, fixed: 0),
+    );
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
       child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: children)),
@@ -755,9 +765,8 @@ class DockBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (windows) row([..._windows(context, upper), if (add != null && !addBelow) add]),
-          // Große Geräte haben die Fenster-Knöpfe fest im Dock, das Plus/X entfällt dort.
-          row([_pin(context), ..._movable(context, lower, plus: !FederDock.largeScreen(media.size)), if (add != null && addBelow) add]),
+          if (windows) row([...arranged.top, if (add != null && !addBelow) add]),
+          row([...arranged.bottom, if (add != null && addBelow) add]),
         ],
       ),
     );
@@ -783,7 +792,7 @@ class DockBar extends StatelessWidget {
               : const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
           boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
         ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context, const [], plus: true)]),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: _arrange(context, plus: true).bottom),
       ),
     );
   }
@@ -817,30 +826,6 @@ class DockBar extends StatelessWidget {
         },
       ),
     );
-  }
-
-  /// Fenster-Knöpfe im Dock; lang drücken und ziehen ordnet sie um.
-  List<Widget> _windows(BuildContext context, List<LauncherApp> apps) {
-    final items = <String, Widget>{
-      for (final k in PipKind.values) k.name: _window(context, k),
-      for (final a in apps) 'app:${a.key}': _app(context, a),
-    };
-    final still = <String, VoidCallback>{for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a))};
-    final order = applyOrder(items.keys.toList(), stows.dockWindowOrder.value);
-    return [
-      for (final n in order)
-        SizedBox(
-          width: FederDock.cell,
-          height: FederDock.cell,
-          child: DragReorder(
-            group: 'dock-windows',
-            id: n,
-            onStill: still[n],
-            onMove: (from, to) => stows.dockWindowOrder.value = jsonEncode(moveId(order, from, to)),
-            child: items[n]!,
-          ),
-        ),
-    ];
   }
 
   Future<void> _remove(BuildContext context, LauncherApp a) async {
@@ -881,14 +866,21 @@ class DockBar extends StatelessWidget {
     );
   }
 
-  /// Die sieben Knöpfe neben der Nadel; lang drücken und ziehen ordnet sie um.
-  /// [apps] stehen beim Dock unten in derselben Reihe und lassen sich mit verschieben.
-  List<Widget> _movable(BuildContext context, List<LauncherApp> apps, {required bool plus}) {
+  /// Alle Symbole des Docks in einer gemeinsamen Reihenfolge: lang drücken und ziehen ordnet sie um,
+  /// auch zwischen oberer und unterer Reihe. [apps] sind die eigenen Apps (nur beim Dock unten),
+  /// [upper] davon stehen ohne eigene Umordnung bei den Fenster-Knöpfen. [perRow] Plätze hat die untere Reihe.
+  ({List<Widget> top, List<Widget> bottom}) _arrange(BuildContext context, {List<LauncherApp> apps = const [], int upper = 0, bool windows = false, required bool plus, int perRow = 99}) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
 
+    final byName = {for (final k in PipKind.values) k.name: k};
+    final low = apps.length - upper;
     final buttons = <String, Widget>{
+      if (windows)
+        for (final n in applyOrder(byName.keys.toList(), stows.dockWindowOrder.value)) 'win:$n': _window(context, byName[n]!),
+      for (final a in apps.skip(low)) 'app:${a.key}': _app(context, a),
+      'pin': _pin(context),
       'dnd': _dnd(context),
       'apps': _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), badge: true),
       'camera': _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
@@ -896,10 +888,8 @@ class DockBar extends StatelessWidget {
       'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
       'figures': _figures(context),
       if (plus) 'plus': _plus(context),
+      for (final a in apps.take(low)) 'app:${a.key}': _app(context, a),
     };
-    for (final a in apps) {
-      buttons['app:${a.key}'] = _app(context, a);
-    }
     final still = <String, VoidCallback>{
       for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a)),
       'apps': () {
@@ -925,7 +915,7 @@ class DockBar extends StatelessWidget {
       },
     };
     final order = applyOrder(buttons.keys.toList(), stows.dockOrder.value);
-    return [
+    final slots = [
       for (final k in order)
         SizedBox(
           key: ValueKey('dock-slot-$k'),
@@ -940,6 +930,12 @@ class DockBar extends StatelessWidget {
           ),
         ),
     ];
+    if (!windows) return (top: const [], bottom: slots);
+    // Unten steht alles, was nicht in die obere Reihe gehört; oben bleiben mindestens so viele wie Fenster.
+    final fixed = buttons.length - apps.length - byName.length;
+    final below = math.min(slots.length - byName.length, math.max(perRow, fixed));
+    final cut = slots.length - below;
+    return (top: slots.sublist(0, cut), bottom: slots.sublist(cut));
   }
 
   Widget _pin(BuildContext context) {
@@ -948,18 +944,22 @@ class DockBar extends StatelessWidget {
     return SizedBox(
       width: FederDock.cell,
       height: FederDock.cell,
-      child: IconButton(
-        key: const Key('dock-pin'),
-        padding: EdgeInsets.zero,
-        tooltip: pinned
+      // Ohne Tooltip: Er finge das lange Drücken ab, mit dem sich die Nadel verschieben lässt.
+      child: Semantics(
+        label: pinned
             ? (side ? 'Loslösen (fährt wieder ein)' : 'Loslösen (nur noch die Ecke)')
             : (side ? 'Anheften (bleibt ausgefahren)' : 'Anheften (bekommt eigenen Platz)'),
-        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSurface),
-        onPressed: () {
-          FederDock.setPinned(!pinned);
-          FederDock._open.value = side && pinned; // Seitenleiste: nach dem Loslösen offen lassen
-          FederDock._update();
-        },
+        button: true,
+        child: GestureDetector(
+          key: const Key('dock-pin'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            FederDock.setPinned(!pinned);
+            FederDock._open.value = side && pinned; // Seitenleiste: nach dem Loslösen offen lassen
+            FederDock._update();
+          },
+          child: Center(child: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSurface)),
+        ),
       ),
     );
   }

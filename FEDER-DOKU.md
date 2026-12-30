@@ -2902,3 +2902,9 @@ Die Dock- und Fenster-Knöpfe (`FederKnob`) sehen aus wie die App-Symbole im „
 Dock unten auf großen Geräten: Fenster-Knöpfe fest, kein Plus; eigene Apps füllen erst die untere, dann die obere Reihe. Symbole zeigen die Zahl der Benachrichtigungen.
 
 Befinden: Ist eine Abfrage fällig und offen, fragt Feder zusätzlich selbst mit einem Fenster (nicht bei „Nicht stören“, Video oder Spiel; nach „Später“ erneut in 30 Minuten). Unter „Abfragen und Zeiten“ gibt es zwei Probemeldungen.
+
+Im Dock lassen sich alle Symbole (auch Nadel und Fenster-Knöpfe) per langem Drücken und Ziehen ordnen, auch zwischen den Reihen.
+
+## Widget „Kurse“
+
+Bis zu drei Wertpapiere per ISIN mit Kurs, Tages- und Monatsveränderung und Verlauf über einen Monat. Quelle: Yahoo Finance (ohne Anmeldung, inoffiziell, verzögert; kann ausfallen). Abruf beim Anzeigen und alle 15 Minuten, nach den Netz-Einstellungen.

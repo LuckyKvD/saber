@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:saber/data/dash/quotes.dart';
+import 'package:saber/pages/home/dash/dash_quotes.dart';
 import 'package:saber/data/dash/countdowns.dart';
 import 'package:saber/pages/home/dash/dash_countdown.dart';
 import 'package:flutter/rendering.dart';
@@ -114,5 +116,28 @@ void main() {
     await tester.tap(find.byKey(const Key('countdown-add')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('countdown-title')), findsOneWidget);
+  });
+
+  test('Kurse: ISIN prüfen, deutschen Platz wählen, Verlauf lesen', () {
+    expect(Quotes.validIsin('US0378331005'), isTrue);
+    expect(Quotes.validIsin('US0378331006'), isFalse);
+    expect(Quotes.validIsin('123456'), isFalse);
+    final s = Quotes.parseSearch('US0378331005', '{"quotes":[{"symbol":"AAA","shortname":"Muster"},{"symbol":"AAA.DE","longname":"Muster AG"}]}');
+    expect((s!.symbol, s.name), ('AAA.DE', 'Muster AG'));
+    expect(Quotes.parseSearch('US0378331005', '{"quotes":[]}'), isNull);
+  });
+
+  testWidgets('Kurse: Widget zeigt Kurs, Veränderung und Verlauf', (tester) async {
+    var store = '';
+    Quotes.read = () => store;
+    Quotes.write = (v) => store = v;
+    Quotes.get = (_) async => '{"chart":{"result":[{"meta":{"regularMarketPrice":110,"currency":"EUR"},"indicators":{"quote":[{"close":[100,null,105,108]}]}}]}}';
+    Quotes.save(const [Security(isin: 'US0378331005', symbol: 'AAA.DE', name: 'Muster AG')]);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox(width: 420, height: 240, child: DashQuotesCard()))));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('110,00 EUR'), findsOneWidget);
+    expect(find.textContaining('Monat +10,0 %'), findsOneWidget);
+    expect(find.byKey(const Key('kurse-chart-US0378331005')), findsOneWidget);
   });
 }

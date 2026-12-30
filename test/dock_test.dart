@@ -215,6 +215,24 @@ void main() {
     expect(find.text('3'), findsOneWidget);
   });
 
+  testWidgets('Dock unten: auch Nadel und Fenster-Knöpfe lassen sich zwischen den Reihen ziehen', (tester) async {
+    stows.dockBottom.value = true;
+    addTearDown(() => stows.dockOrder.value = '');
+    await pumpApp(tester, const Size(600, 960));
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    final top = tester.getCenter(find.byKey(const Key('dock-window-mail'))).dy;
+    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, greaterThan(top));
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-pin'))));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(tester.getCenter(find.byKey(const Key('dock-window-mail'))));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, moreOrLessEquals(top));
+    expect(stows.dockOrder.value, contains('win:mail'));
+  });
+
   testWidgets('Großes Gerät: die Fenster-Knöpfe stehen fest im Dock, ohne Plus', (tester) async {
     stows.dockBottom.value = true;
     await pumpApp(tester);
