@@ -2884,3 +2884,7 @@ Neun weitere Mischungen haben nur ein Aussehen (hell oder dunkel, unabhängig vo
 
 Symbole im „Feder-Stil“ nehmen Grund und Zeichenfarbe aus der gewählten Farbmischung (Leistenfarbe und Akzent); beim Wechsel werden sie neu erzeugt.
 Aussehen: runder Knopf mit schrägem Verlauf und einfarbiges Zeichen mit langem Schatten. Apps ohne einfarbige Ebene werden aus dem Original umgerechnet (Abstand zur Hauptfarbe).
+
+## Version 2.15.0
+
+Feder-Stil der App-Symbole neu und an die Farbmischung gekoppelt.
