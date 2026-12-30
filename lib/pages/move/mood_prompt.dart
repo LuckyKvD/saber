@@ -43,7 +43,7 @@ abstract class MoodPrompt {
   }
 
   static Future<void> check({MoveRepo? repo, BuildContext? context, DateTime? now}) async {
-    if (_busy || stows.popupDnd.value || FederDock.suppressed) return;
+    if (_busy || stows.popupDnd.value || FederDock.playing) return;
     final state = WidgetsBinding.instance.lifecycleState;
     if (state != null && state != AppLifecycleState.resumed) return;
     _busy = true;

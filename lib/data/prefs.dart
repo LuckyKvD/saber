@@ -1263,8 +1263,6 @@ class Stows {
   final countdowns = PlainStow('countdowns', '', volatile: !_isOnMainIsolate);
 
   /// Feder-Widget „Kurse“: beobachtete Wertpapiere als JSON-Liste.
-  /// Video über eine Android-Oberfläche statt als Flutter-Textur darstellen.
-  final videoNative = PlainStow('videoNative', true, volatile: !_isOnMainIsolate);
   final quotes = PlainStow('quotes', '', volatile: !_isOnMainIsolate);
 
   final dashLayouts = PlainStow(

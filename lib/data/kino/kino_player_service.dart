@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:saber/data/kino/big_video.dart';
 import 'package:saber/data/net/net_policy.dart';
-import 'package:saber/data/prefs.dart';
 import 'package:saber/data/data_saver.dart';
 
 import 'package:flutter/foundation.dart';
@@ -145,7 +144,8 @@ class KinoPlayerService extends ChangeNotifier {
       }
       _leaveRemote();
     }
-    final view = stows.videoNative.value ? VideoViewType.platformView : VideoViewType.textureView;
+    // Direkt über eine Android-Oberfläche: Als Flutter-Textur ruckelte das Video.
+    const view = VideoViewType.platformView;
     final c = f.uri.startsWith('http') ? VideoPlayerController.networkUrl(Uri.parse(f.uri), viewType: view) : VideoPlayerController.contentUri(Uri.parse(f.uri), viewType: view);
     try {
       await c.initialize();
@@ -276,14 +276,6 @@ class KinoPlayerService extends ChangeNotifier {
     } else {
       await close();
     }
-  }
-
-  /// Videodarstellung wechseln und an derselben Stelle weiterspielen.
-  Future<void> toggleNative() async {
-    stows.videoNative.value = !stows.videoNative.value;
-    final f = file;
-    if (f == null || remote) return;
-    await open(f, from: isLive ? Duration.zero : position);
   }
 
   Future<void> seekTo(Duration to) async {

@@ -1,4 +1,3 @@
-import 'package:saber/data/prefs.dart';
 import 'package:saber/components/dock/dock_quiet.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
@@ -43,7 +42,7 @@ class VideoPlayerPlayback extends KinoPlayback {
 
   @override
   Future<void> open(String uri) async {
-    final c = VideoPlayerController.contentUri(Uri.parse(uri), viewType: stows.videoNative.value ? VideoViewType.platformView : VideoViewType.textureView);
+    final c = VideoPlayerController.contentUri(Uri.parse(uri), viewType: VideoViewType.platformView);
     _c = c;
     await c.initialize();
     c.addListener(notifyListeners);

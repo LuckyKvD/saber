@@ -113,6 +113,9 @@ abstract class FederDock {
   /// Video, Spiel oder Vorführung läuft: Das Dock tritt zurück, die Ecke bleibt.
   static bool get suppressed => _quiet > 0 || DynamicMaterialApp.isFullscreen;
 
+  /// Nur Video, Spiel oder Vorführung; ohne den Vollbild-Merker, der nach einem Video stehen bleiben kann.
+  static bool get playing => _quiet > 0;
+
   static void suppress() {
     if (_quiet++ == 0) _open.value = false;
     _update();
