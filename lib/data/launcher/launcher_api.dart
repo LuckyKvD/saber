@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/data/games/game_sync.dart';
 import 'package:saber/data/move/move_service.dart';
@@ -393,7 +394,25 @@ abstract class LauncherApi {
 
   static Future<Uint8List?> icon(LauncherApp a, {int size = 144}) => _nativeIcon(a, size);
 
+  /// Angaben zum Symbolpaket; der Feder-Stil bekommt die Farben der gewählten Farbmischung.
+  static Map<String, Object> iconStyle(String pack) {
+    if (pack != 'feder') return {'pack': pack};
+    final p = FederPalette.current;
+    return {'pack': pack, 'ground': p.bar.toARGB32(), 'ink': p.accent.toARGB32()};
+  }
+
+  static bool _paletteWatched = false;
+
+  static void _watchPalette() {
+    if (_paletteWatched) return;
+    _paletteWatched = true;
+    stows.federPalette.addListener(() {
+      if (stows.iconPack.value == 'feder') setIconPack('feder');
+    });
+  }
+
   static Future<Uint8List?> _nativeIcon(LauncherApp a, int size) {
+    _watchPalette();
     final k = '${a.key}@$size';
     if (_cache.containsKey(k)) {
       final v = _cache.remove(k);
@@ -402,7 +421,7 @@ abstract class LauncherApi {
     }
     return _pending[k] ??= () async {
       try {
-        final b = await _channel.invokeMethod<Uint8List>('icon', {'package': a.package, 'class': a.cls, 'profile': a.profile, 'size': size, 'pack': stows.iconPack.value});
+        final b = await _channel.invokeMethod<Uint8List>('icon', {'package': a.package, 'class': a.cls, 'profile': a.profile, 'size': size, ...iconStyle(stows.iconPack.value)});
         _cache[k] = b;
         while (_cache.length > _cacheMax) {
           _cache.remove(_cache.keys.first);

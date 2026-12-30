@@ -134,8 +134,10 @@ class LauncherChannel(private val activity: Activity) {
                         val profile = (call.argument<Number>("profile") ?: 0).toLong()
                         val size = call.argument<Int>("size") ?: 144
                         val pack = call.argument<String>("pack") ?: ""
+                        val ground = call.argument<Number>("ground")?.toInt() ?: FederStyle.GROUND
+                        val ink = call.argument<Number>("ink")?.toInt() ?: FederStyle.INK
                         bg.execute {
-                            val bytes = try { icon(pkg, cls, profile, size, pack) } catch (e: Throwable) { null }
+                            val bytes = try { icon(pkg, cls, profile, size, pack, ground, ink) } catch (e: Throwable) { null }
                             ui.post { result.success(bytes) }
                         }
                     }
@@ -355,16 +357,18 @@ class LauncherChannel(private val activity: Activity) {
         return java.io.File(iconDir, "${pkg.replace(Regex("[^A-Za-z0-9._-]"), "_")}-$id-$profile-$size-$updated.png")
     }
 
-    private fun icon(pkg: String, cls: String, profile: Long, size: Int, pack: String): ByteArray? {
+    private fun icon(pkg: String, cls: String, profile: Long, size: Int, pack: String, ground: Int, ink: Int): ByteArray? {
         val updated = try { activity.packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Throwable) { 0L }
-        val file = iconFile(pkg, cls, profile, size, updated, pack)
+        // Feder-Stil: je Farbmischung ein eigener Zwischenstand.
+        val variant = if (pack == FederStyle.ID) "$pack:$ground:$ink" else pack
+        val file = iconFile(pkg, cls, profile, size, updated, variant)
         // Zwischenspeicher auf dem Gerät: nach einem Neustart von Feder (z. B. nach „Alle Apps schließen“) erscheinen die Symbole sofort.
         try { if (file.isFile && file.length() > 0) return file.readBytes() } catch (_: Throwable) {}
         val user = userFor(profile)
         val info = launcherApps.getActivityList(pkg, user).firstOrNull { it.componentName.className == cls } ?: return null
         val own = when (pack) {
             "" -> null
-            FederStyle.ID -> FederStyle.icon(activity.resources, info.getIcon(0), size)
+            FederStyle.ID -> FederStyle.icon(activity.resources, info.getIcon(0), size, ground, ink)
             else -> iconPacks.icon(pack, pkg, cls)
         }
         val d = if (own != null) activity.packageManager.getUserBadgedIcon(own, user) else info.getBadgedIcon(0)

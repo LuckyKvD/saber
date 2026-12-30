@@ -393,4 +393,12 @@ void captureTests() {
       }
     }
   });
+
+  test('Feder-Stil der Symbole folgt der Farbmischung', () {
+    final before = stows.federPalette.value;
+    addTearDown(() => stows.federPalette.value = before);
+    stows.federPalette.value = 'bernstein';
+    expect(LauncherApi.iconStyle('feder'), {'pack': 'feder', 'ground': 0xFF1E1E1E, 'ink': 0xFFFBBF24});
+    expect(LauncherApi.iconStyle(''), {'pack': ''});
+  });
 }
