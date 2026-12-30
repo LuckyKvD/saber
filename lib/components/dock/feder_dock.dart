@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/feder_knob.dart';
 import 'package:saber/components/dock/dock_apps.dart';
 import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/dock/bubble_grid.dart';
@@ -647,11 +648,11 @@ class _DockHostState extends State<DockHost> {
     final shift = _drag != null && (_dragKind == k || stows.dockBubbleGroup.value) ? _drag! : Offset.zero;
     final pos = Offset((frac.dx * maxX + shift.dx).clamp(0.0, maxX), (frac.dy * maxY + shift.dy).clamp(0.0, maxY));
     final isOpen = FederPip.isOpen(k);
-    Widget icon = Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer);
+    Widget icon = Icon(k.icon, size: 17 * FederDock.s);
     if (k == PipKind.mail) {
       icon = ValueListenableBuilder<int?>(
         valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer)),
+        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s)),
       );
     }
     return Positioned(
@@ -695,10 +696,10 @@ class _DockHostState extends State<DockHost> {
           child: Material(
             elevation: 6,
             shape: const CircleBorder(),
-            color: isOpen ? scheme.primary : scheme.primaryContainer,
+            color: Colors.transparent,
             child: Container(
-              decoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
-              child: Center(child: icon),
+              foregroundDecoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
+              child: FederKnob(size: FederDock.button, active: isOpen, child: icon),
             ),
           ),
         ),
@@ -842,14 +843,12 @@ class DockBar extends StatelessWidget {
   }
 
   Widget _window(BuildContext context, PipKind k) {
-    final scheme = Theme.of(context).colorScheme;
     final isOpen = FederPip.isOpen(k);
-    final color = isOpen ? scheme.onPrimary : scheme.onPrimaryContainer;
-    Widget icon = Icon(k.icon, size: 18 * FederDock.s, color: color);
+    Widget icon = Icon(k.icon, size: 18 * FederDock.s);
     if (k == PipKind.mail) {
       icon = ValueListenableBuilder<int?>(
         valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 18 * FederDock.s, color: color)),
+        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 18 * FederDock.s)),
       );
     }
     return Semantics(
@@ -865,7 +864,7 @@ class DockBar extends StatelessWidget {
         child: SizedBox(
           width: FederDock.cell,
           height: FederDock.cell,
-          child: Center(child: _round(context, icon, color: isOpen ? scheme.primary : null)),
+          child: Center(child: _round(context, icon, active: isOpen)),
         ),
       ),
     );
@@ -955,24 +954,17 @@ class DockBar extends StatelessWidget {
     );
   }
 
-  Widget _round(BuildContext context, Widget icon, {Color? color}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: FederDock.button,
-      height: FederDock.button,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: color ?? scheme.primaryContainer, shape: BoxShape.circle, boxShadow: const [BoxShadow(blurRadius: 2, color: Color(0x44000000))]),
-      child: icon,
-    );
-  }
+  Widget _round(BuildContext context, Widget icon, {bool active = false, Color? ground, Color? ink}) => DecoratedBox(
+    decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(blurRadius: 2, color: Color(0x44000000))]),
+    child: FederKnob(size: FederDock.button, active: active, ground: ground, ink: ink, child: icon),
+  );
 
   Widget _btn(BuildContext context, Key key, IconData icon, String tip, Future<void> Function(BuildContext) run, {bool badge = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget ic = Icon(icon, size: 18 * FederDock.s, color: scheme.onPrimaryContainer);
+    Widget ic = Icon(icon, size: 18 * FederDock.s);
     if (badge) {
       ic = ValueListenableBuilder<Map<String, int>>(
         valueListenable: LauncherApi.badges,
-        builder: (_, m, _) => Badge(isLabelVisible: LauncherFavorites.total(m) > 0, smallSize: 8, backgroundColor: Colors.red, child: Icon(icon, size: 18 * FederDock.s, color: scheme.onPrimaryContainer)),
+        builder: (_, m, _) => Badge(isLabelVisible: LauncherFavorites.total(m) > 0, smallSize: 8, backgroundColor: Colors.red, child: Icon(icon, size: 18 * FederDock.s)),
       );
     }
     return Semantics(
@@ -992,7 +984,6 @@ class DockBar extends StatelessWidget {
 
   /// Mikrofon mit Stift: Tippen öffnet die Erfassung (Sprachnotiz, Termin, Aufgabe, Kontakt), lang drücken nimmt sofort auf.
   Widget _mic(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final k = FederDock.s;
     return Semantics(
       label: 'Erfassen: Sprachnotiz, Termin, Aufgabe, Kontakt (lang drücken: sofort aufnehmen)',
@@ -1013,8 +1004,8 @@ class DockBar extends StatelessWidget {
               Stack(
                 alignment: Alignment.center,
                 children: [
-                  Icon(Icons.mic, size: 19 * k, color: scheme.onPrimaryContainer),
-                  Positioned(right: 3 * k, bottom: 3 * k, child: Icon(Icons.edit, size: 9 * k, color: scheme.onPrimaryContainer)),
+                  Icon(Icons.mic, size: 19 * k),
+                  Positioned(right: 3 * k, bottom: 3 * k, child: Icon(Icons.edit, size: 9 * k)),
                 ],
               ),
             ),
@@ -1026,7 +1017,6 @@ class DockBar extends StatelessWidget {
 
   /// Figuren (Drache, Familie, …): Tippen schaltet alle laufenden Figuren ein oder aus, lang drücken öffnet die Einstellungen.
   Widget _figures(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final on = stows.dragon.value;
     return Semantics(
       label: on ? 'Laufende Figuren ausschalten (lang drücken: Einstellungen)' : 'Laufende Figuren einschalten (lang drücken: Einstellungen)',
@@ -1039,7 +1029,7 @@ class DockBar extends StatelessWidget {
           width: FederDock.cell,
           height: FederDock.cell,
           child: Center(
-            child: _round(context, Icon(on ? Icons.pets : Icons.pets_outlined, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
+            child: _round(context, Icon(on ? Icons.pets : Icons.pets_outlined, size: 18 * FederDock.s), active: on),
           ),
         ),
       ),
@@ -1069,7 +1059,7 @@ class DockBar extends StatelessWidget {
           width: FederDock.cell,
           height: FederDock.cell,
           child: Center(
-            child: _round(context, Icon(on ? Icons.do_not_disturb_on : Icons.do_not_disturb_on_outlined, size: 18 * FederDock.s, color: on ? scheme.onError : scheme.onPrimaryContainer), color: on ? scheme.error : null),
+            child: _round(context, Icon(on ? Icons.do_not_disturb_on : Icons.do_not_disturb_on_outlined, size: 18 * FederDock.s), ground: on ? scheme.error : null, ink: on ? scheme.onError : null),
           ),
         ),
       ),
@@ -1078,7 +1068,6 @@ class DockBar extends StatelessWidget {
 
   /// Plus: schaltet die Fenster-Knöpfe ein und aus.
   Widget _plus(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final on = stows.dockBubbles.value;
     return Semantics(
       label: 'Schwebende Fenster-Knöpfe ein oder aus',
@@ -1091,7 +1080,7 @@ class DockBar extends StatelessWidget {
           width: FederDock.cell,
           height: FederDock.cell,
           child: Center(
-            child: _round(context, Icon(on ? Icons.close : Icons.add, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
+            child: _round(context, Icon(on ? Icons.close : Icons.add, size: 18 * FederDock.s), active: on),
           ),
         ),
       ),

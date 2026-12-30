@@ -2896,3 +2896,5 @@ Die Befundart `arzt` nimmt auch sonstige Berichte auf (Auswertungen von Messger�
 ## Widget „Countdown“ (2.16.0)
 
 Startseiten-Widget: Tage bis zu einem Anlass, danach vorwärts. Mehrere Anlässe zum Wischen, beliebige Emojis füllen die Fläche. Antippen ändert, „+“ legt an. Gespeichert je Gerät in `countdowns`.
+
+Die Dock- und Fenster-Knöpfe (`FederKnob`) sehen aus wie die App-Symbole im „Feder-Stil“ und folgen der Farbmischung.
