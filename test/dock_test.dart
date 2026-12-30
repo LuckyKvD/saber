@@ -221,7 +221,8 @@ void main() {
       expect(find.byKey(Key('dock-app-${a.key}')), findsOneWidget);
     }
     expect(tester.getCenter(find.byKey(Key('dock-app-${apps.last.key}'))).dy, moreOrLessEquals(upper));
-    expect(find.text('3'), findsOneWidget);
+    // Am App-Symbol und als Summe am Favoriten-Knopf.
+    expect(find.text('3'), findsNWidgets(2));
   });
 
   testWidgets('Dock unten: auch Nadel und Fenster-Knöpfe lassen sich zwischen den Reihen ziehen', (tester) async {
