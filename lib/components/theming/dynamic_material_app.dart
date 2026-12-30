@@ -1,4 +1,3 @@
-import 'package:saber/data/viewport_guard.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/dock/feder_dock.dart';
@@ -24,6 +23,7 @@ import 'package:saber/components/feder_splash.dart';
 import 'package:saber/components/nav_bar_space.dart';
 import 'package:saber/components/theming/yaru_builder.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/viewport_guard.dart';
 import 'package:saber/i18n/extensions/redirecting_localization_delegate.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:window_manager/window_manager.dart';
