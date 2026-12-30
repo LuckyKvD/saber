@@ -39,4 +39,21 @@ void main() {
     await tester.pump();
     expect(FederPip.isOpen(PipKind.calc), isFalse);
   });
+
+  testWidgets('Browser-Fenster behält seinen Stand beim Verkleinern', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FederPip.testBuilders = {for (final k in PipKind.values) k: (_) => const Material(child: TextField(key: Key('pip-feld')))};
+    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, home: const Scaffold()));
+    expect(FederPip.open(PipKind.browser), isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.enterText(find.byKey(const Key('pip-feld')), 'Stand');
+    await tester.tap(find.byKey(const Key('browserpip-mini')));
+    await tester.pump();
+    expect(find.byKey(const Key('browserpip-bubble')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('browserpip-bubble')));
+    await tester.pump();
+    expect(find.text('Stand'), findsOneWidget);
+  });
 }

@@ -6,6 +6,7 @@ import 'package:saber/components/pip_scope.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -21,7 +22,8 @@ enum PipKind {
   contacts('Kontakte', Icons.contacts_outlined),
   calc('Rechner', Icons.calculate_outlined),
   note('Schnellnotiz', Icons.sticky_note_2_outlined),
-  weather('Wetter', Icons.wb_sunny_outlined);
+  weather('Wetter', Icons.wb_sunny_outlined),
+  browser('Browser', Icons.public);
 
   const PipKind(this.title, this.icon);
 
@@ -32,7 +34,7 @@ enum PipKind {
   String get prefix => '${name}pip';
 }
 
-/// Schwebende Fenster: Mail, Kalender, To-Do, Kontakte, Rechner, Schnellnotiz und Wetter, auch alle gleichzeitig.
+/// Schwebende Fenster: Mail, Kalender, To-Do, Kontakte, Rechner, Schnellnotiz, Wetter und Browser, auch alle gleichzeitig.
 /// Jedes Fenster ist verschiebbar, in der Größe änderbar und auf eine kleine Blase verkleinerbar.
 /// Ein angetipptes Fenster kommt nach vorn.
 abstract class FederPip {
@@ -117,6 +119,8 @@ abstract class FederPip {
       PipKind.calc => const CalcPage(),
       PipKind.note => Editor(path: QuickNote.path, inSplit: true),
       PipKind.weather => const WeatherPage(),
+      // Eigener Stand: rührt die gemerkten Tabs des großen Browsers nicht an.
+      PipKind.browser => const FederBrowserPage(inWindow: true),
     };
   }
 }
@@ -132,7 +136,7 @@ class PipHost extends StatefulWidget {
 
 class _PipHostState extends State<PipHost> {
   late Offset _pos = Offset(24.0 + 28 * widget.kind.index, 80.0 + 36 * widget.kind.index);
-  Size _size = const Size(380, 520);
+  late Size _size = widget.kind == PipKind.browser ? const Size(460, 600) : const Size(380, 520);
   var _mini = false;
 
   /// Zum Schreiben vorübergehend bildschirmfüllend (Größe und Platz des Fensters bleiben gemerkt).
@@ -161,13 +165,9 @@ class _PipHostState extends State<PipHost> {
           );
     final scheme = Theme.of(context).colorScheme;
 
+    Widget? knob;
     if (_mini) {
-      return Positioned(
-        left: pos.dx,
-        top: pos.dy,
-        width: extent.width,
-        height: extent.height,
-        child: GestureDetector(
+      knob = GestureDetector(
           key: Key('$k-bubble'),
           onPanUpdate: (d) => setState(() => _pos = pos + d.delta),
           onTap: () {
@@ -192,9 +192,10 @@ class _PipHostState extends State<PipHost> {
                   : Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * sc),
             ),
           ),
-        ),
-      );
+        );
     }
+    // Der Browser bleibt beim Verkleinern am Leben (sonst wäre die Seite weg); die anderen werden abgebaut.
+    final keep = !_mini || kind == PipKind.browser;
 
     // Im Fenster gilt die Fenstergröße, nicht die des Bildschirms (sonst wählen die Seiten falsche Layouts);
     // von der Tastatur zählt nur der Teil, der das Fenster wirklich überdeckt.
@@ -208,12 +209,9 @@ class _PipHostState extends State<PipHost> {
       viewInsets: EdgeInsets.only(bottom: overlap),
     );
 
-    return Positioned(
-      left: pos.dx,
-      top: pos.dy,
-      width: extent.width,
-      height: extent.height,
-      child: Listener(
+    final window = !keep
+        ? const SizedBox.shrink()
+        : Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => FederPip.raise(kind),
         child: Material(
@@ -286,6 +284,19 @@ class _PipHostState extends State<PipHost> {
             ],
           ),
         ),
+      );
+
+    return Positioned(
+      left: pos.dx,
+      top: pos.dy,
+      width: extent.width,
+      height: extent.height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(left: 0, top: 0, width: size.width, height: size.height, child: Offstage(offstage: _mini, child: window)),
+          if (knob != null) Positioned.fill(child: knob),
+        ],
       ),
     );
   }

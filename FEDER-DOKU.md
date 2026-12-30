@@ -2935,3 +2935,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Halber Bildschirm: Rand unten ohne sichtbare Tastatur wird nicht mehr eingerechnet.
 - Paketstände in `feder.lock` festgeschrieben.
+- Browser als schwebendes Fenster (Dock, obere Reihe): eigener, leerer Stand; bleibt beim Verkleinern erhalten.

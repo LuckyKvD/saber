@@ -3,6 +3,7 @@ import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
+import 'package:saber/components/pip_windows.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -68,8 +69,11 @@ bool federIsChallengeTitle(String? title) {
 String federCleanUa(String raw) => raw.replaceAll('; wv)', ')').replaceAll(RegExp(r'Version/\d+(\.\d+)? '), '').trim();
 
 class FederBrowserPage extends StatefulWidget {
-  const FederBrowserPage({super.key, this.start});
+  const FederBrowserPage({super.key, this.start, this.inWindow = false});
   final Uri? start;
+
+  /// Im schwebenden Fenster: schmale Leiste, leerer Start, gemerkte Tabs bleiben unberührt.
+  final bool inWindow;
 
   @override
   State<FederBrowserPage> createState() => _FederBrowserPageState();
@@ -329,7 +333,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   @override
   void initState() {
     super.initState();
-    final saved = stows.browserRememberTabs.value ? BrowserInput.decodeTabs(stows.browserTabs.value) : (urls: <String>[], current: 0);
+    final saved = !widget.inWindow && stows.browserRememberTabs.value ? BrowserInput.decodeTabs(stows.browserTabs.value) : (urls: <String>[], current: 0);
     for (final u in saved.urls.take(maxTabs)) {
       _tabs.add(_newTab(Uri.tryParse(u), lazy: true));
     }
@@ -345,6 +349,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       _load(_t);
     }
     _addr.text = _t.url;
+    if (widget.inWindow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   void _closeTabQuiet(int i) {
@@ -355,6 +364,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   /// Merkt sich die Tabs (nur Web-Adressen, höchstens [maxTabs]); im Keystore, nicht synchronisiert.
   void _save() {
     if (_private) return; // Privat: nichts merken, die gemerkten Tabs bleiben unberührt.
+    if (widget.inWindow) return;
     if (!stows.browserRememberTabs.value) {
       stows.browserTabs.value = '';
       return;
@@ -487,6 +497,10 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   }
 
   void _closeTab(int i) {
+    if (_tabs.length == 1 && widget.inWindow) {
+      FederPip.close(PipKind.browser);
+      return;
+    }
     if (_tabs.length == 1) {
       _tabs[0].url = '';
       _save();
@@ -871,7 +885,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             onTap: () => _addr.selection = TextSelection(baseOffset: 0, extentOffset: _addr.text.length),
             onSubmitted: _go,
           ),
-          actions: [ScrollActions(children: [
+          actions: [ScrollActions(reservedWidth: widget.inWindow ? 96 + 200 : 56 + 120, children: [
             ListenableBuilder(
               listenable: DownloadLog.instance,
               builder: (context, _) {

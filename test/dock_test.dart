@@ -254,6 +254,8 @@ void main() {
       expect(find.byKey(Key('dock-window-${k.name}')), findsOneWidget);
       expect(find.byKey(Key('dock-bubble-${k.name}')), findsNothing);
     }
+    // Der Browser steht oben in der Reihe der Fenster.
+    expect(tester.getCenter(find.byKey(const Key('dock-window-browser'))).dy, tester.getCenter(find.byKey(const Key('dock-window-mail'))).dy);
     await tester.tap(find.byKey(const Key('dock-window-calendar')));
     await tester.pump(const Duration(milliseconds: 50));
     expect(FederPip.isOpen(PipKind.calendar), isTrue);
