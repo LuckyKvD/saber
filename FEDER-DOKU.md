@@ -2859,7 +2859,9 @@ Menüband und Dateireiter gehen über die ganze Breite, die Folienübersicht beg
 
 Feder-Widget für die Startseite (Bearbeiten → Widget hinzufügen). Vier kleine Diagramme: Schritte (Balken, 30 Tage, Ziellinie), Blutdruck (letzte zehn Messungen des Geräts, sonst Tageswerte aus „Bewegung“), Puls (Tagesmittel als Punkte, 30 Tage) und Gewicht (Balken, 30 Tage, Achse beginnt nicht bei null). Arten ohne Werte fehlen. Tippen auf die Schritte öffnet die Schritte-Übersicht. Der Schalter zum Ausblenden der Gesundheitswerte gilt auch hier.
 
-## Dock am unteren Rand (ersetzt die Knopfleiste am Rand)
+## Dock am unteren Rand (wählbar)
+
+Einstellungen → Startbildschirm → „Dock unten“: an = Dock unten, aus = Knopfleiste am Rand wie bisher. Voreinstellung: an.
 
 - Angeheftet (Nadel) bekommt das Dock eigenen Platz unter der App und verdeckt nichts. Startseite und übrige Bereiche haben je eine eigene Nadel.
 - Sonst bleibt nur die kleine Ecke unten rechts (lang drücken und ziehen: links). Tippen oder nach oben wischen holt das Dock darüber.

@@ -486,6 +486,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 const DragonSettingsTile(),
                 const PhoneImagesTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
+                SettingsSwitch(
+                  key: const Key('settings-dock-bottom'),
+                  title: 'Dock unten',
+                  subtitle:
+                      'An: Dock am unteren Rand mit eigenem Platz, sonst nur eine kleine Ecke. '
+                      'Aus: die Knopfleiste am Rand wie bisher.',
+                  icon: Icons.call_to_action_outlined,
+                  pref: stows.dockBottom,
+                ),
                 const StepsTile(),
                 const LauncherTile(),
                 const QuickAppTile(QuickSlot.pay),

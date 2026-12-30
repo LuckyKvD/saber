@@ -98,6 +98,8 @@ class Stows {
   final cardsApp = PlainStow('cardsApp', '', volatile: !_isOnMainIsolate);
   final dockPinDash = PlainStow('dockPinDash', true, volatile: !_isOnMainIsolate);
   final dockPinOther = PlainStow('dockPinOther', false, volatile: !_isOnMainIsolate);
+  /// Dock unten (an) oder die Knopfleiste am Rand (aus).
+  final dockBottom = PlainStow('dockBottom', true, volatile: !_isOnMainIsolate);
   final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
   final dockBubbles = PlainStow('dockBubbles', false, volatile: !_isOnMainIsolate);
   final dockBubblePos = PlainStow('dockBubblePos', '', volatile: !_isOnMainIsolate);
