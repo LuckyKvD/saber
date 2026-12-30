@@ -17,7 +17,7 @@ jobs:
   build:
     name: Build APK (FOSS)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     # Signier-Secrets gehören in diese Environment (Settings > Environments > feder-release),
     # beschränkt auf die erlaubten Branches. Siehe FEDER-DOKU.md, Abschnitt Sicherheit.
     environment: feder-release
