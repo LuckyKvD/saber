@@ -401,10 +401,6 @@ class DockSpace extends StatefulWidget {
 
 class _DockSpaceState extends State<DockSpace> {
   late final Listenable _all = _dockState();
-  late final _entry = OverlayEntry(
-    builder: (context) => ListenableBuilder(listenable: _all, builder: (context, _) => const DockBar(docked: true)),
-  );
-
   @override
   void initState() {
     super.initState();
@@ -435,11 +431,38 @@ class _DockSpaceState extends State<DockSpace> {
               child: child!,
             ),
           ),
-          if (reserve) Positioned(left: 0, right: 0, bottom: 0, height: height, child: Overlay(initialEntries: [_entry])),
+          if (reserve) Positioned(left: 0, right: 0, bottom: 0, height: height, child: _DockOverlay(state: _all)),
         ],
       );
     },
   );
+}
+
+/// Eigene Ebene für das angeheftete Dock (für Hinweise und Umordnen). Jede Ebene hat ihren eigenen
+/// Eintrag, denn beim Zurücktreten verschwindet sie und wird später neu gebaut.
+class _DockOverlay extends StatefulWidget {
+  const _DockOverlay({required this.state});
+
+  final Listenable state;
+
+  @override
+  State<_DockOverlay> createState() => _DockOverlayState();
+}
+
+class _DockOverlayState extends State<_DockOverlay> {
+  late final _entry = OverlayEntry(
+    builder: (context) => ListenableBuilder(listenable: widget.state, builder: (context, _) => DockBar(docked: true)),
+  );
+
+  @override
+  void dispose() {
+    _entry.remove();
+    _entry.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }
 
 /// Liegt über der App: die Ecke, das hochgeholte Dock und auf dem Handy die schwebenden Fenster-Knöpfe.
@@ -474,7 +497,7 @@ class _DockHostState extends State<DockHost> {
             if (stows.dockBubbles.value && !FederDock.largeScreen(screen) && !FederDock.suppressed)
               for (final k in PipKind.values) _bubble(context, k, screen),
             if (open)
-              Positioned(left: 0, right: 0, bottom: bottom, child: const DockBar(docked: false)),
+              Positioned(left: 0, right: 0, bottom: bottom, child: DockBar(docked: false)),
             if (!reserved)
               Positioned(
                 left: left ? 8 : null,
@@ -514,7 +537,7 @@ class _DockHostState extends State<DockHost> {
     final left = stows.dockLeft.value;
     final screenW = MediaQuery.sizeOf(context).width;
     final handle = _sideHandle(context, open, panelH, left, screenH, screenW);
-    const panel = DockBar(docked: false, side: true);
+    final panel = DockBar(docked: false, side: true);
     return Row(
       key: const Key('dock-bar'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -676,7 +699,9 @@ class _DockHostState extends State<DockHost> {
 
 /// Die Reihe der Knöpfe; auf großen Geräten mit Plus zusätzlich die Fenster-Knöpfe darüber.
 class DockBar extends StatelessWidget {
-  const DockBar({super.key, required this.docked, this.side = false});
+  // Bewusst nicht const: liest die Einstellungen direkt und muss bei jeder Änderung neu bauen.
+  // ignore: prefer_const_constructors_in_immutables
+  DockBar({super.key, required this.docked, this.side = false});
 
   /// Senkrechte Leiste am Rand.
   final bool side;

@@ -24,7 +24,7 @@ import java.io.File
  * Klingelt es, wippt die Figur oben mittig im Bild. Im Gespräch streift sie in Etappen über den ganzen Bildschirm
  * (zufällige Ziele, dazwischen kurze Pausen), verlässt ihn aber nie; jede zweite Pause spielt die Szene.
  * Größe: Schieberegler in den Einstellungen (Prozent der Bildschirmhöhe); die Figur bleibt unter Bild und Name; mit scale < 1 (Leiste über anderen Apps)
- * kleiner, aber nie winzig. Berührungen gehen durch die Figur hindurch.
+ * kleiner, aber nie winzig. Wird sie angetippt, rennt sie aus dem Bild und kommt nach 8 bis 15 Sekunden wieder.
  */
 class PhoneFigureLayer(
     private val ctx: Context,
@@ -50,6 +50,10 @@ class PhoneFigureLayer(
     private var posX = 0f
     private var posY = 0f
     private var bob = 0f
+    private var fleeing = false
+
+    /** Meldet Lage und Größe der Figur (für das Berührungsfenster über anderen Apps); sichtbar = antippbar. */
+    var onMove: ((x: Int, y: Int, w: Int, h: Int, visible: Boolean) -> Unit)? = null
 
     private val cycle = object : Runnable {
         override fun run() {
@@ -58,14 +62,14 @@ class PhoneFigureLayer(
             if (mode == 0 || inScene) return
             step++
             val idx = when {
-                mode == 1 -> 0
+                mode == 1 && !fleeing -> 0
                 moving -> 1 + step % 4
                 else -> restIndex
             }
             img.setImageBitmap(f[idx.coerceAtMost(f.size - 1)])
             bob = if (mode == 1 || moving) (if (step % 2 == 0) 0f else -PhoneUi.dp(ctx, 5).toFloat()) else 0f
             applyPos()
-            handler.postDelayed(this, if (mode == 1) 450L else 330L)
+            handler.postDelayed(this, if (fleeing) 110L else if (mode == 1) 450L else 330L)
         }
     }
 
@@ -79,6 +83,7 @@ class PhoneFigureLayer(
         stopAnimation()
         if (m == 0) {
             image?.visibility = View.GONE
+            onMove?.invoke(0, 0, 0, 0, false)
             return
         }
         if (!ensureLoaded()) {
@@ -97,9 +102,62 @@ class PhoneFigureLayer(
             posY = rnd.nextFloat() * maxOf(0f, areaH() - h.toFloat())
             handler.postDelayed(nextWalk, 1200)
         }
-        applyPos()
         img.visibility = View.VISIBLE
+        applyPos()
         handler.post(cycle)
+    }
+
+    /** Angetippt: schnell zum näheren Seitenrand hinaus, später von dort wieder herein. */
+    fun flee() {
+        val img = image ?: return
+        if (mode == 0 || fleeing || img.visibility != View.VISIBLE) return
+        stopAnimation()
+        fleeing = true
+        moving = true
+        val (w, _) = size()
+        val right = posX + w / 2f > areaW() / 2f
+        val x0 = posX
+        val tx = if (right) areaW().toFloat() else -w.toFloat()
+        img.scaleX = if (right) 1f else -1f
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                posX = x0 + (tx - x0) * (it.animatedValue as Float)
+                applyPos()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(a: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(a: Animator) {
+                    if (cancelled) return
+                    handler.removeCallbacks(cycle)
+                    img.visibility = View.GONE
+                    applyPos()
+                    handler.postDelayed(comeBack, 8000L + rnd.nextInt(7000))
+                }
+            })
+            start()
+        }
+        handler.post(cycle)
+    }
+
+    private val comeBack = Runnable {
+        val img = image
+        if (img != null && mode != 0) {
+            val (w, _) = size()
+            fleeing = false
+            moving = false
+            posX = if (mode == 1) (areaW() - w) / 2f else if (posX < 0) 0f else maxOf(0f, areaW() - w.toFloat())
+            if (mode == 1) posY = top().toFloat()
+            img.visibility = View.VISIBLE
+            applyPos()
+            handler.post(cycle)
+            if (mode == 2) handler.postDelayed(nextWalk, 1200)
+        }
     }
 
     fun stop() {
@@ -117,6 +175,8 @@ class PhoneFigureLayer(
     private fun stopAnimation() {
         handler.removeCallbacks(cycle)
         handler.removeCallbacks(nextWalk)
+        handler.removeCallbacks(comeBack)
+        fleeing = false
         for (r in sceneSteps) handler.removeCallbacks(r)
         sceneSteps.clear()
         animator?.cancel()
@@ -159,11 +219,12 @@ class PhoneFigureLayer(
     private fun applyPos() {
         val img = image ?: return
         val (w, h) = size()
-        posX = posX.coerceIn(0f, maxOf(0f, areaW() - w.toFloat()))
+        if (!fleeing) posX = posX.coerceIn(0f, maxOf(0f, areaW() - w.toFloat()))
         val low = maxOf(0f, areaH() - h.toFloat())
         posY = posY.coerceIn(minOf(top().toFloat(), low), low)
         img.translationX = posX
         img.translationY = posY + bob
+        onMove?.invoke(posX.toInt(), posY.toInt(), w, h, !fleeing && img.visibility == View.VISIBLE)
     }
 
     /** Wählt ein zufälliges Ziel im Bild (nicht zu nah) und läuft dorthin. */
@@ -277,6 +338,11 @@ class PhoneFigureLayer(
                 visibility = View.GONE
             }
             val (w, h) = size()
+            // Antippen verscheucht (wirkt nur, wo das Fenster Berührungen annimmt, also im Anrufbildschirm).
+            img.setOnTouchListener { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) flee()
+                true
+            }
             parent.addView(img, FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.START))
             image = img
             return true

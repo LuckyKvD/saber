@@ -2869,3 +2869,6 @@ Einstellungen → Startbildschirm → „Dock unten“: an = Dock unten, aus = K
 - Plus: auf großen Geräten eine zweite Reihe mit den Fenster-Knöpfen im Dock, auf dem Handy schweben sie frei.
 - Die Lage schwebender Knöpfe wird erst beim Loslassen gespeichert.
 
+## Telefon-Männchen verscheuchen
+
+Antippen: Das Männchen rennt aus dem Bild und kommt nach 8 bis 15 Sekunden wieder, im Anrufbildschirm und über anderen Apps.

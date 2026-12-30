@@ -113,7 +113,7 @@ class InCallActivity : Activity() {
             )
         }
         container.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Telefon-Männchen (nur wenn Bilder geladen sind): liegt über allem, lässt Berührungen durch.
+        // Telefon-Männchen (nur wenn Bilder geladen sind): liegt über allem; antippen verscheucht es kurz.
         figure = PhoneFigureLayer(this, container, top = {
             listOf(tvName, tvNumber, tvState, tvSim, tvBt, tvTyped).filter { it.visibility == View.VISIBLE }.maxOf { it.bottom }
         })
