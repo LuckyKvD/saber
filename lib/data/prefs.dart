@@ -100,6 +100,8 @@ class Stows {
   final dockPinOther = PlainStow('dockPinOther', false, volatile: !_isOnMainIsolate);
   /// Dock unten (an) oder die Knopfleiste am Rand (aus).
   final dockBottom = PlainStow('dockBottom', true, volatile: !_isOnMainIsolate);
+  /// Eigene Apps im Dock unten: JSON-Liste von App-Schlüsseln.
+  final dockApps = PlainStow('dockApps', '', volatile: !_isOnMainIsolate);
   final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
   final dockBubbles = PlainStow('dockBubbles', false, volatile: !_isOnMainIsolate);
   final dockBubblePos = PlainStow('dockBubblePos', '', volatile: !_isOnMainIsolate);

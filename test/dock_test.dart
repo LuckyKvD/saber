@@ -8,6 +8,7 @@ import 'package:saber/components/pip_windows.dart';
 import 'package:saber/components/weather/weather_detail.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_extra.dart';
@@ -47,6 +48,8 @@ void main() {
     stows.dockBubblePos.value = '';
     stows.dockBubbleGroup.value = false;
     stows.dockLeft.value = false;
+    stows.dockApps.value = '';
+    LauncherApi.apps.value = const [];
     stows.dockBottom.value = false;
     stows.dragon.value = true;
     Weather.instance.home = null;
@@ -204,6 +207,29 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-window-calendar')));
     await tester.pump(const Duration(milliseconds: 50));
     expect(FederPip.isOpen(PipKind.calendar), isTrue);
+  });
+
+  testWidgets('Dock unten: eigene Apps hinzufügen und wieder herausnehmen', (tester) async {
+    stows.dockBottom.value = true;
+    await pumpApp(tester);
+    const app = LauncherApp(package: 'a.b', cls: 'Main', label: 'Beispiel', profile: 0, work: false);
+    LauncherApi.apps.value = [app];
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dock-app-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('dock-pick-${app.key}')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('dock-app-${app.key}')), findsOneWidget);
+    await tester.longPress(find.byKey(Key('dock-app-${app.key}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Herausnehmen'));
+    await tester.pumpAndSettle();
+    expect(stows.dockApps.value, '');
   });
 
   testWidgets('Plus zeigt alle Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {

@@ -2868,6 +2868,7 @@ Einstellungen → Startbildschirm → „Dock unten“: an = Dock unten, aus = K
 - Bei Video, Spielen, Vorführung und offener Tastatur tritt auch das angeheftete Dock zurück; die Ecke holt es jederzeit.
 - Plus: auf großen Geräten eine zweite Reihe mit den Fenster-Knöpfen im Dock, auf dem Handy schweben sie frei.
 - Die Lage schwebender Knöpfe wird erst beim Loslassen gespeichert.
+- Eigene Apps (nur Dock unten): „App ins Dock legen“ erscheint, solange Platz ist; lang drücken nimmt eine App wieder heraus. Die Auswahl gilt je Gerät. „Favoriten“ und „Alle Apps“ bleiben wie bisher.
 
 ## Telefon-Männchen verscheuchen
 

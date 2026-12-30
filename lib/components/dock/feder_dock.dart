@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/dock_apps.dart';
 import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/dock/bubble_grid.dart';
 import 'package:saber/components/dock/button_scale.dart';
@@ -383,6 +384,9 @@ Listenable _dockState() => Listenable.merge([
   stows.dockBubbleGroup,
   stows.dockLeft,
   stows.dockOrder,
+  stows.dockApps,
+  LauncherApi.apps,
+  LauncherApi.iconRev,
   stows.dragon,
   stows.popupDnd,
   ...[for (final k in PipKind.values) FederPip.notifier(k)],
@@ -732,7 +736,7 @@ class DockBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (windows) row([for (final k in PipKind.values) _window(context, k)]),
-          row([_pin(context), ..._movable(context)]),
+          row([_pin(context), ..._movable(context), ..._apps(context, media.size.width)]),
         ],
       ),
     );
@@ -761,6 +765,65 @@ class DockBar extends StatelessWidget {
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_pin(context), ..._movable(context)]),
       ),
     );
+  }
+
+  /// Eigene Apps rechts neben den Knöpfen, so viele wie Platz ist; bleibt Platz, gibt es „App ins Dock legen“.
+  List<Widget> _apps(BuildContext context, double width) {
+    final free = DockApps.free(width, FederDock.cell);
+    if (free < 1) return const [];
+    final apps = DockApps.installed().take(free).toList();
+    void close() {
+      if (!FederDock.pinned) FederDock._open.value = false;
+    }
+
+    Widget slot(Widget child, Key key) => SizedBox(key: key, width: FederDock.cell, height: FederDock.cell, child: child);
+    return [
+      for (final a in apps)
+        slot(
+          DockAppButton(
+            app: a,
+            size: FederDock.button,
+            onTap: () async {
+              final messenger = ScaffoldMessenger.maybeOf(FederDock._ctx ?? context);
+              close();
+              final error = await LauncherApi.launch(a);
+              if (error != null) messenger?.showSnackBar(SnackBar(content: Text(error)));
+            },
+            onLongPress: () => unawaited(_remove(FederDock._ctx ?? context, a)),
+          ),
+          Key('dock-app-${a.key}'),
+        ),
+      if (apps.length < free)
+        slot(
+          IconButton(
+            padding: EdgeInsets.zero,
+            tooltip: 'App ins Dock legen',
+            icon: Icon(Icons.add_to_home_screen, size: 18 * FederDock.s, color: Theme.of(context).colorScheme.onSecondaryContainer),
+            onPressed: () {
+              final ctx = FederDock._ctx ?? context;
+              close();
+              unawaited(showDockAppPicker(ctx, max: free));
+            },
+          ),
+          const Key('dock-app-add'),
+        ),
+    ];
+  }
+
+  Future<void> _remove(BuildContext context, LauncherApp a) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (c) => AlertDialog(
+        title: Text('„${a.label}“ aus dem Dock nehmen?'),
+        content: const Text('Die App bleibt installiert.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Herausnehmen')),
+        ],
+      ),
+    );
+    if (yes == true) DockApps.save(DockApps.keys..remove(a.key));
   }
 
   Widget _window(BuildContext context, PipKind k) {
