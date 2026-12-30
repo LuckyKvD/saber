@@ -34,7 +34,7 @@ abstract class HealthCoach {
   static const system =
       '${HealthFindings.plainLanguage}'
       'Du bist ein herzlicher, fröhlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alles, was erfasst ist: Angaben zur Person, Gesundheitsgeschichte, '
-      'Medikamente, Messwerte, Bewegung, Blutwerte, EKG-Einordnungen und Arztberichte. Bewerte alles zusammen und stelle Zusammenhänge her. Gleiche die Aktivitäten ausdrücklich mit den Empfehlungen aus den Arztberichten, der Gesundheitsgeschichte und den üblichen Bewegungsempfehlungen ab: was passt schon, was fehlt, was eher nicht. '
+      'Medikamente, Messwerte, Bewegung, Blutwerte, EKG-Einordnungen und Berichte (Arzt, Klinik, Messgeräte). Bewerte alles zusammen und stelle Zusammenhänge her. Gleiche die Aktivitäten ausdrücklich mit den Empfehlungen aus den Arztberichten, der Gesundheitsgeschichte und den üblichen Bewegungsempfehlungen ab: was passt schon, was fehlt, was eher nicht. '
       'Schreibe auf Deutsch, höchstens 900 Wörter, höflich, warm, fröhlich und motivierend, mit passenden Emojis in jedem Abschnitt und gern etwas Augenzwinkern, nie auf Kosten ernster Befunde. Es soll Spaß machen, das zu lesen. '
       'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Gesamtbild“, „Deine Blutwerte“, „Dein Herz“, „Deine Bewegung“, '
       '„Was deine Berichte sagen“, „Tipps und Anregungen“ (fünf bis acht konkrete Ideen zu Essen, Trinken, Bewegung, Schlaf, Entspannung und Alltag, dazu eine Sache, die einfach Freude macht; passend zu Geschichte, Medikamenten und Berichten), „Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
@@ -62,13 +62,15 @@ abstract class HealthCoach {
       ...table,
       if (lab.isNotEmpty) 'Letzte Einordnung der Blutwerte (${lab.first.stamp}): ${cut(lab.first.text, 1200)}',
       for (final f in ekg.take(2)) 'EKG vom ${f.stamp}, Einordnung: ${cut(f.text, 1200)}',
-      for (final f in docs.take(5)) 'Arztbericht vom ${moveDateKey(f.date)}, Zusammenfassung: ${cut(f.text, 1500)}',
+      // Getrennt gezählt, damit viele Geräteberichte die Arztberichte nicht verdrängen.
+      for (final f in docs.where((f) => !f.fromDevice).take(5)) 'Arztbericht vom ${moveDateKey(f.date)}, Zusammenfassung: ${cut(f.text, 1500)}',
+      for (final f in docs.where((f) => f.fromDevice).take(4)) 'Gerätebericht vom ${moveDateKey(f.date)}, Zusammenfassung: ${cut(f.text, 1000)}',
     ];
   }
 
   static const verdictSystem =
       '${HealthFindings.plainLanguage}'
-      'Du erstellst eine verknüpfte Gesamtbeurteilung der Gesundheit und sprichst die Person mit „du“ an. Du bekommst alle Arztberichte, EKG-Einordnungen, Blutwerte über die Jahre, '
+      'Du erstellst eine verknüpfte Gesamtbeurteilung der Gesundheit und sprichst die Person mit „du“ an. Du bekommst alle Berichte von Arzt, Klinik und Messgeräten, EKG-Einordnungen, Blutwerte über die Jahre, '
       'Messwerte, Medikamente und die Gesundheitsgeschichte. Fasse die Berichte NICHT einzeln nacheinander zusammen und bestätige nicht, was du erhalten hast. Verbinde die Befunde: '
       'Was stützt sich gegenseitig, was widerspricht sich, was hat sich über die Jahre verändert, welche Zusammenhänge zu Medikamenten, Gewicht, Blutdruck oder Bewegung sind denkbar. '
       'Nenne nur, was auffällig ist oder beobachtet werden sollte; Unauffälliges in höchstens zwei Sätzen. Höchstens 550 Wörter, sachlich, klar, ohne Emojis und ohne Floskeln. Schreibe in kurzen Stichpunkten statt Fließtext, je Punkt höchstens zwei Zeilen; nur „Kurz gesagt“ darf aus Sätzen bestehen. '

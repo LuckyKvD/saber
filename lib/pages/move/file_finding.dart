@@ -21,7 +21,7 @@ List<Widget> findingTiles(BuildContext dialog, String keyPrefix) => [
   for (final (kind, icon, title) in const [
     (FindingKind.labor, Icons.bloodtype_outlined, 'Als Blutwerte ablegen'),
     (FindingKind.ekg, Icons.monitor_heart_outlined, 'Als EKG ablegen'),
-    (FindingKind.arzt, Icons.medical_information_outlined, 'Als Arzt- oder Klinikbericht ablegen'),
+    (FindingKind.arzt, Icons.medical_information_outlined, 'Als Arzt-, Klinik- oder sonstigen Bericht ablegen'),
   ])
     ListTile(key: Key('$keyPrefix-finding-${kind.name}'), leading: Icon(icon), title: Text(title), onTap: () => Navigator.pop(dialog, 'finding-${kind.name}')),
 ];

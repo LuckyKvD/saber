@@ -458,7 +458,7 @@ abstract class HealthReportPdf {
         _table(['Datum', 'Eingriff', 'Einrichtung', 'Verlauf'], [for (final r in ops) [r['date'] ?? '', r['name'] ?? '', r['place'] ?? '', r['course'] ?? '']]),
       ],
       if (findings.where((f) => f.kind == FindingKind.arzt && f.text.isNotEmpty).toList() case final docs when docs.isNotEmpty) ...[
-        chapter('Arzt- und Klinikberichte'),
+        chapter('Arzt, Klinik, sonstige Berichte'),
         for (final f in docs) ...[head(f.title), for (final p in f.text.split('\n')) line(p)],
       ],
       if (checkups.isNotEmpty || vaccines.isNotEmpty) chapter('Vorsorge und Impfungen'),
@@ -481,7 +481,7 @@ abstract class HealthReportPdf {
       chapter('Datenquellen und Aussagekraft'),
       _table(['Daten', 'Quelle', 'Aussagekraft'], const [
         ['Blutwerte', 'Laborblatt, von der KI abgelesen', 'hoch, Ablesefehler möglich: Original zählt'],
-        ['Arzt- und Klinikberichte', 'Praxis, Klinik', 'hoch, Original aufbewahren'],
+        ['Arzt, Klinik, sonstige', 'Praxis, Klinik, Messgerät', 'Arzt hoch, Gerät mittel'],
         ['Blutdruck, Gewicht', 'Messgerät, Waage', 'gut bei richtiger Messung'],
         ['Körperfett, Magermasse', 'Impedanzmessung', 'mittel, nur Verlauf'],
         ['EKG zu Hause', 'Heimgerät', 'mittel, nur für den Rhythmus'],

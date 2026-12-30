@@ -11,7 +11,7 @@ import 'package:saber/data/move/move_repo.dart';
 enum FindingKind {
   labor('Blutwerte', 'Ordner für Blutwerte'),
   ekg('EKG', 'Ordner für EKG'),
-  arzt('Arztbericht', 'Ordner für Arzt- und Klinikberichte');
+  arzt('Bericht', 'Ordner für Arzt-, Klinik- und sonstige Berichte');
 
   const FindingKind(this.label, this.folderLabel);
   final String label, folderLabel;
@@ -20,7 +20,7 @@ enum FindingKind {
   String get heading => switch (this) {
     labor => 'Blutblätter',
     ekg => 'EKG-Aufnahmen',
-    arzt => 'Arzt- und Klinikberichte',
+    arzt => 'Arzt, Klinik, sonstige Berichte',
   };
 }
 
@@ -66,6 +66,9 @@ class Finding {
 
   /// Aus einem Arztbericht gelesene Einträge (Vorschläge für die Gesundheitsakte).
   final Map<String, Object?>? data;
+
+  /// Sonstiger Bericht, etwa die Auswertung eines Messgeräts, kein Arzt- oder Klinikbericht.
+  bool get fromDevice => data?['source'] == 'geraet';
 
   /// „14:05“, wenn die Uhrzeit auf dem Dokument stand, sonst leer.
   static String clock(DateTime d) => d.hour == 0 && d.minute == 0 ? '' : '${'${d.hour}'.padLeft(2, '0')}:${'${d.minute}'.padLeft(2, '0')}';
@@ -160,12 +163,14 @@ abstract class HealthFindings {
       'Gib am Ende zwei bis drei alltagstaugliche Tipps, gern mit passenden Emojis; bei ernsten Inhalten bleib warm und ruhig statt lustig. ';
 
   static const docSystem =
-      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
+      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Gesundheitsbericht: von Arzt oder Klinik oder einen sonstigen, etwa die Auswertung eines Messgeräts, einer Uhr, eines Rings oder einer App (Blutdruck, Schlaf, Atmung, Herz, Gewicht). '
+      'Bei solchen Auswertungen nennst du Zeitraum, Durchschnitte, Spannen und Auffälligkeiten mit den Zahlen aus dem Dokument, auch Messgrößen, die sonst nirgends erfasst werden, sagst, dass Geräte für zu Hause nur begrenzt genau sind, '
+      'und lässt Abschnitte weg, zu denen nichts darin steht. Stufen und Vermutungen eines Geräts sind keine Diagnosen und gehören nicht in diagnoses. '
       'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
       '„Was das für dich heißt“, „Begriffe aus dem Bericht“ (die Fachwörter des Berichts auf Deutsch erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 700 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
       'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
       'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
-      'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next), allergies (nur Namen) und $_appointments. '
+      'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next), allergies (nur Namen) und $_appointments, dazu das Feld source: „arzt“ bei Arzt oder Klinik, „geraet“ bei sonstigen Berichten. '
       'Nur was im Dokument steht; je Impfung gegen eine Krankheit nur die letzte; leere Listen, wenn nichts passt.';
 
   static const labSystem =

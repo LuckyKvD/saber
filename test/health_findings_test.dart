@@ -155,4 +155,11 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('finding-dialog')), findsOneWidget);
   });
+
+  test('Sonstige Berichte verdrängen die Arztberichte nicht', () {
+    final doctor = Finding(id: 'a', kind: FindingKind.arzt, date: DateTime(2030, 1, 1), text: 'Brief.');
+    final device = Finding(id: 'b', kind: FindingKind.arzt, date: DateTime(2030, 2, 1), text: 'Auswertung.', data: const {'source': 'geraet'});
+    expect([doctor.fromDevice, device.fromDevice], [false, true]);
+    expect(FindingKind.arzt.heading, 'Arzt, Klinik, sonstige Berichte');
+  });
 }

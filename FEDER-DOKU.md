@@ -2888,3 +2888,7 @@ Aussehen: runder Knopf mit schrägem Verlauf und einfarbiges Zeichen mit langem 
 ## Version 2.15.0
 
 Feder-Stil der App-Symbole neu und an die Farbmischung gekoppelt.
+
+## Arzt, Klinik, sonstige Berichte (2.16.0)
+
+Die Befundart `arzt` nimmt auch sonstige Berichte auf (Auswertungen von Messgeräten und Apps). Die KI kennzeichnet sie mit `source: geraet`; sie zählen in der Gesamtbeurteilung getrennt und erzeugen keine Diagnose-Vorschläge. Gespeicherte Ordner und Dateien bleiben unverändert.

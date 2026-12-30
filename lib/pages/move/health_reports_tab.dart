@@ -58,7 +58,7 @@ class HealthReportsCard extends StatelessWidget {
           title: const Text('Gesamtbeurteilung erstellen?'),
           content: busy
               ? const Column(mainAxisSize: MainAxisSize.min, children: [Text('Die KI liest alle Befunde. Das kann einige Minuten dauern.'), SizedBox(height: 12), AiBusy()])
-              : Text('Alle Arztberichte, EKG-Einordnungen, Blutwerte und Messwerte gehen an ${AiClient.provider.label}.'),
+              : Text('Alle Berichte, EKG-Einordnungen, Blutwerte und Messwerte gehen an ${AiClient.provider.label}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
             FilledButton(
@@ -122,7 +122,7 @@ class HealthReportsCard extends StatelessWidget {
               subtitle: const Text('Die KI antwortet, gespeichert wird nichts'),
               onTap: () => showHealthAsk(context, 'Fragen zu deinen Berichten', () async => HealthCoach.overall(repo, await HealthFindings.list(), now).join('\n')),
             ),
-            const Text('Einzelberichte: unter „Befunde“ auf ein Blutblatt, EKG oder einen Arztbericht tippen, dann „Als PDF“.'),
+            const Text('Einzelberichte: unter „Befunde“ auf ein Blutblatt, EKG oder einen Bericht tippen, dann „Als PDF“.'),
           ],
         ),
       ),
