@@ -2892,3 +2892,7 @@ Feder-Stil der App-Symbole neu und an die Farbmischung gekoppelt.
 ## Arzt, Klinik, sonstige Berichte (2.16.0)
 
 Die Befundart `arzt` nimmt auch sonstige Berichte auf (Auswertungen von Messgeräten und Apps). Die KI kennzeichnet sie mit `source: geraet`; sie zählen in der Gesamtbeurteilung getrennt und erzeugen keine Diagnose-Vorschläge. Gespeicherte Ordner und Dateien bleiben unverändert.
+
+## Widget „Countdown“ (2.16.0)
+
+Startseiten-Widget: Tage bis zu einem Anlass, danach vorwärts. Mehrere Anlässe zum Wischen, beliebige Emojis füllen die Fläche. Antippen ändert, „+“ legt an. Gespeichert je Gerät in `countdowns`.

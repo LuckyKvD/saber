@@ -1258,6 +1258,9 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
   /// Feder-Startseite: Widget-Layouts (JSON, je Ausrichtung und Spaltenzahl), nur lokal.
+  /// Feder-Widget „Countdown“: Anlässe als JSON-Liste.
+  final countdowns = PlainStow('countdowns', '', volatile: !_isOnMainIsolate);
+
   final dashLayouts = PlainStow(
     'dashLayouts',
     '',

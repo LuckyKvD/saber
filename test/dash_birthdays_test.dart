@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:saber/data/dash/countdowns.dart';
+import 'package:saber/pages/home/dash/dash_countdown.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,5 +91,28 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsBytesSync(png!.buffer.asUint8List());
     });
+  });
+
+  testWidgets('Countdown: anlegen, zählen, danach vorwärts', (tester) async {
+    var store = '';
+    Countdowns.read = () => store;
+    Countdowns.write = (v) => store = v;
+    dashCountdownNow = () => DateTime(2030, 3, 20, 23);
+    addTearDown(() => dashCountdownNow = DateTime.now);
+    final c = Countdown(id: 'a', title: 'Reise', date: DateTime(2030, 4, 2), icons: const ['🚢', '🌴']);
+    expect(c.daysFrom(DateTime(2030, 3, 20, 23)), 13);
+    expect(countdownText(13), ('13', 'Tage noch'));
+    expect(countdownText(0).$1, 'Heute');
+    expect(countdownText(-2), ('2', 'Tage her'));
+    Countdowns.save(c, DateTime(2030));
+    Countdowns.save(Countdown(id: 'b', title: 'Alt', date: DateTime(2030, 1, 1)), DateTime(2030, 3, 20));
+    expect(Countdowns.all(DateTime(2030, 3, 20)).map((e) => e.id), ['a', 'b']);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox(width: 400, height: 300, child: DashCountdownCard()))));
+    expect(find.text('Reise'), findsOneWidget);
+    expect(find.text('13'), findsOneWidget);
+    expect(find.text('🚢'), findsWidgets);
+    await tester.tap(find.byKey(const Key('countdown-add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('countdown-title')), findsOneWidget);
   });
 }

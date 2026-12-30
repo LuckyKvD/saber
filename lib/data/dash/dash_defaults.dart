@@ -26,6 +26,7 @@ abstract final class DashTypes {
   static const bewegung = 'bewegung';
   static const gesundheitVerlauf = 'gesundheit_verlauf';
   static const geburtstage = 'geburtstage';
+  static const countdown = 'countdown';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.
