@@ -37,6 +37,10 @@ jobs:
       - run: ./patches/pre/remove_proprietary_dependencies.sh
       - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
       - run: flutter pub get
+      - name: Videopakete (aufgelöste Fassungen, nur Information)
+        run: |
+          grep -A8 -E "^  video_player" pubspec.lock | grep -E "^  video|version:"
+          grep -rhE "media3|exoplayer_version|androidxMediaVersion" "$PUB_CACHE"/hosted/pub.dev/video_player_android-*/android/build.gradle* || true
       - name: Lizenzen der Pakete (nur Information)
         run: python3 -I scripts/license_scan.py || true
       - name: Sicherheitslücken und neuere Fassungen (nur Information)
