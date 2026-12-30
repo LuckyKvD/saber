@@ -90,6 +90,13 @@ class RenderWatchdog(private val activity: Activity) {
                         }
                         result.success(null)
                     }
+                    "imeVisible" -> {
+                        // Zeigt Android wirklich eine Tastatur? Fehlt die Auskunft, kommt null zurück.
+                        activity.runOnUiThread {
+                            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+                            result.success(insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()))
+                        }
+                    }
                     "restart" -> {
                         // Geordneter Neustart (Dart hat vorher gespeichert). Zählt nicht zur Wächter-Bremse.
                         prefs.edit().putLong("last_restart", System.currentTimeMillis())

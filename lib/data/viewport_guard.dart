@@ -11,7 +11,8 @@ import 'package:saber/data/prefs.dart';
 /// Gegenmittel gegen den halben Bildschirm nach der Rückkehr aus einer anderen App: Android meldet Feder dann
 /// einen Rand unten (der Inhalt schrumpft), obwohl keine Tastatur offen ist; eine Drehung behebt es.
 /// Feder prüft im Vordergrund alle 3 Sekunden. Steht der Rand zweimal hintereinander ohne Eingabefeld mit
-/// Fokus, verlangt Feder von Android die Ränder neu. Jede Prüfung nach der Rückkehr und jeder Eingriff stehen im Protokoll.
+/// Fokus, verlangt Feder von Android die Ränder neu. Sagt Android selbst, dass keine Tastatur zu sehen ist,
+/// rechnet Feder den Rand außerdem nicht mehr ein (auch wenn noch ein Eingabefeld den Fokus hat). Jede Prüfung nach der Rückkehr und jeder Eingriff stehen im Protokoll.
 abstract class ViewportGuard {
   const ViewportGuard._();
 
@@ -24,13 +25,32 @@ abstract class ViewportGuard {
 
   static const interval = Duration(seconds: 3);
 
+  /// Wahr, solange Android einen Rand unten meldet, obwohl keine Tastatur zu sehen ist.
+  static final phantom = ValueNotifier(false);
+
   /// Höchstens so viele Eingriffe nacheinander, danach nur noch Protokoll (gegen Schleifen).
   static const maxAttempts = 3;
 
   static bool get supported => !kIsWeb && Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST');
 
   /// Steckt der Rand fest? Ein Rand unten ohne Eingabefeld mit Fokus ist verdächtig.
-  static bool isStuck({required double insetBottom, required bool textFieldFocused}) => insetBottom > 0.5 && !textFieldFocused;
+  /// [imeVisible] ist Androids Auskunft zur Tastatur (null: keine Auskunft).
+  static bool isStuck({required double insetBottom, required bool textFieldFocused, bool? imeVisible}) =>
+      insetBottom > 0.5 && (imeVisible == false || !textFieldFocused);
+
+  /// Nimmt den Rand unten aus den Maßen, solange er als Geisterrand erkannt ist. Der Aufbau bleibt immer gleich,
+  /// damit beim Umschalten keine Seite ihren Zustand verliert.
+  static Widget wrap(Widget child) => ValueListenableBuilder<bool>(
+    valueListenable: phantom,
+    child: child,
+    builder: (context, hide, child) {
+      final media = MediaQuery.of(context);
+      return MediaQuery(
+        data: hide ? media.copyWith(viewInsets: media.viewInsets.copyWith(bottom: 0), padding: media.viewPadding) : media,
+        child: child!,
+      );
+    },
+  );
 
   static bool _textFieldFocused() {
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -43,6 +63,8 @@ abstract class ViewportGuard {
     await stows.watchdog.waitUntilRead();
     _observer = _Observer();
     WidgetsBinding.instance.addObserver(_observer!);
+    // Neuer Fokus kann die Tastatur öffnen: dann sofort wieder mit dem echten Rand rechnen.
+    FocusManager.instance.addListener(() => phantom.value = false);
     _timer = Timer.periodic(interval, (_) => check());
   }
 
@@ -57,19 +79,33 @@ abstract class ViewportGuard {
         'Systemrand unten ${px(v.padding.bottom)}, Dichte ${v.devicePixelRatio.toStringAsFixed(2)}';
   }
 
-  static void check() {
+  static Future<bool?> _imeVisible() async {
+    try {
+      return await _channel.invokeMethod<bool>('imeVisible');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> check() async {
     if (!stows.watchdog.value) return;
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     final v = _view;
     if (v == null) return;
-    final stuck = isStuck(insetBottom: v.viewInsets.bottom, textFieldFocused: _textFieldFocused());
+    final imeVisible = v.viewInsets.bottom > 0.5 ? await _imeVisible() : null;
+    final stuck = isStuck(insetBottom: v.viewInsets.bottom, textFieldFocused: _textFieldFocused(), imeVisible: imeVisible);
     if (!stuck) {
+      phantom.value = false;
       _stuckCount = 0;
       _attempts = 0;
       return;
     }
     _stuckCount++;
     if (_stuckCount < 2) return;
+    if (imeVisible == false && !phantom.value) {
+      phantom.value = true;
+      _log.warning('Rand unten ohne sichtbare Tastatur (${describe()}); Feder rechnet ihn nicht mehr ein.');
+    }
     if (_attempts >= maxAttempts) return;
     _attempts++;
     _log.warning('Rand unten steckt fest (${describe()}); Ränder werden neu angefordert (Versuch $_attempts).');
@@ -101,4 +137,7 @@ class _Observer with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) ViewportGuard.onResumed();
   }
+
+  @override
+  void didChangeMetrics() => ViewportGuard.phantom.value = false;
 }

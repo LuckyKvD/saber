@@ -2926,3 +2926,7 @@ Hinweis: `video_player` ist nicht in `pubspec.lock` festgehalten; die Prüfung g
 ## Feste Paketstände
 
 Alle drei Abläufe holen die Pakete mit `scripts/pub_locked.sh` genau nach `feder.lock` (Version, Git-Stand, Prüfsumme) und brechen bei Abweichungen ab. Neue oder neuere Pakete kommen nur durch eine bewusst erneuerte `feder.lock`; die Änderung daran ist im Verlauf sichtbar. Nicht erfasst sind Gradle-Abhängigkeiten.
+
+## Nachtrag halber Bildschirm
+
+Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt Feder Android, ob wirklich eine Tastatur zu sehen ist; wenn nicht, rechnet Feder den Rand unten nach wenigen Sekunden nicht mehr ein. Nicht bewiesen ist, dass dieser Rand die Ursache ist: Die Zeilen „ViewportGuard“ im Protokoll (Einstellungen → Protokoll) zeigen es beim nächsten Mal.

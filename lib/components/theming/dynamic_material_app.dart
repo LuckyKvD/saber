@@ -1,3 +1,4 @@
+import 'package:saber/data/viewport_guard.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/components/dock/feder_dock.dart';
@@ -274,6 +275,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
           (_, child) => _WindowsTitleBarWrapper(child: child),
         // ignore: deprecated_member_use (It's marked as deprecated since it's a temporary migration helper.)
         (_, child) => MaterialUiCompatibilityBridge(child: child!),
+        (_, child) => ViewportGuard.wrap(child!),
         (_, child) => DockSpace(child: child!),
         (_, child) => GlobalNav(router: router, child: child!),
         (_, child) => KinoMiniOverlay(child: child!),
