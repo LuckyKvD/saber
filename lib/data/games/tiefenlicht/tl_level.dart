@@ -8,7 +8,7 @@ typedef TlPoint = ({double x, double y});
 /// Eine Karte aus einer Textdatei: `#` Fels, `.` Luft, `=` Sperre (zerschießbar), `S` Basis,
 /// `P` Tankstation, `M` Verschüttete, `R` Bohranlage, `B` Geschütz, `Z` Panzer, `D` Wachkugel,
 /// `F` Flatterlinge, `N` Schwebemine, `T` Tropfstein, `^`/`v` Auf- und Abwind, `G` Hebetor,
-/// `Q` Sporenpilz, `K` Endgegner (statt der Anlage).
+/// `Q` Sporenpilz, `K` Endgegner (statt der Anlage), `A` Munitionsdepot.
 class TlLevel {
   TlLevel._(this.name, this._rows);
 
@@ -38,6 +38,8 @@ class TlLevel {
               ..plant = (x: at.x, y: floor - TlConfig.bossRadius);
           case 'T':
             level.drips.add((x: at.x, y: y * t + 9));
+          case 'A':
+            level.depots.add((x: at.x, y: floor - 8));
           case 'Q':
             level.spores.add((x: at.x, y: floor - 8));
           case 'B':
@@ -75,7 +77,7 @@ class TlLevel {
 
   /// Stehen die Hebetore gerade unten? Setzt das Spiel nach seinem Takt.
   bool gatesClosed = false;
-  final drips = <TlPoint>[], spores = <TlPoint>[];
+  final drips = <TlPoint>[], spores = <TlPoint>[], depots = <TlPoint>[];
 
   /// Aufsetzflächen: Mitte der Oberkante des Bodens.
   final pads = <TlPoint>[];

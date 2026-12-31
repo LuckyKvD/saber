@@ -57,6 +57,12 @@ abstract final class TlConfig {
   static const ghostFrom = 300.0;
   static const ghostDepth = 20 * tile;
 
+  /// So weit neigt sich der Hubschrauber sichtbar; in diese Richtung schießt die Kanone.
+  static const tiltShow = 0.75;
+
+  /// Ohne Bomben rückt aus der Notreserve nach so vielen Sekunden eine nach.
+  static const reserveAfter = 8.0;
+
   // Power-Ups.
   static const powerReach = 30.0;
   static const powerSeconds = 15.0;

@@ -325,6 +325,46 @@ void main() {
     expect(GameAwards.fresh(s, {}).map((t) => t.trophy.id), containsAll(['g_tl_first', 'g_tl_clean']));
   });
 
+  test('Die Kanone schießt in Neigungsrichtung und braucht Munition; Depots füllen auf', () {
+    final g = TlGame(room())
+      ..x = 400
+      ..y = 300;
+    fly(g, 0.3, x: 1);
+    fly(g, 0.01, fire: true);
+    expect(g.shots.single.vy, greaterThan(0));
+    expect(g.ammo, TlDifficulty.normal.maxAmmo - 1);
+    g
+      ..ammo = 0
+      ..shots.clear();
+    fly(g, 0.5, fire: true);
+    expect(g.shots, isEmpty);
+    final d = TlGame(map(['#' * 20, '#..S${'.' * 15}#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 12}A${'.' * 5}#', '#' * 20]))..ammo = 3;
+    final depot = d.level.depots.single;
+    d
+      ..x = depot.x
+      ..y = depot.y - 20
+      ..step(TlInput());
+    expect(d.ammo, TlDifficulty.normal.maxAmmo);
+  });
+
+  test('Godmode: Fels stößt nur weg, nichts verletzt', () {
+    final g = TlGame(room())
+      ..god = true
+      ..x = 400
+      ..y = 300;
+    fly(g, 3, x: 1, y: 1);
+    fly(g, 3, x: -1);
+    expect(g.phase, TlPhase.flying);
+    expect(g.hull, 100);
+    expect(g.lives, TlDifficulty.normal.lives);
+  });
+
+  test('Jede der acht Karten hat Munitionsdepots', () {
+    for (var i = 0; i < tlStages.length; i++) {
+      expect(TlLevel.parse('k', File(tlAsset(i)).readAsStringSync()).depots, isNotEmpty, reason: 'Level ${i + 1}');
+    }
+  });
+
   testWidgets('Die Seite startet, zeichnet und pausiert', (t) async {
     await t.pumpWidget(MaterialApp(home: TiefenlichtPage(level: cave())));
     await t.pump();

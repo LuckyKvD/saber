@@ -14,6 +14,7 @@ import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/pad_menu.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_painter.dart';
 
 enum _Screen { main, levels, slots, store, overwrite, best, trophies }
@@ -53,6 +54,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   var _stage = 0, _round = 0, _carried = 0;
   var _loading = false, _counted = false;
   Map<String, GameAward> _awards = const {};
+
+  /// Cheats gelten bis zum nächsten Spiel ohne sie; so ein Flug zählt und speichert nicht.
+  var _god = false, _weapons = false, _cheated = false, _sheetOpen = false;
   final _chosen = GlobalKey();
 
   final _input = TlInput();
@@ -103,7 +107,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   Future<TlLevel> _levelFor(int stage) async => widget.level ?? TlLevel.parse(tlStages[stage].name, await rootBundle.loadString(tlAsset(stage)), dark: tlStages[stage].dark);
 
   /// Startet das Level [stage] und merkt den Anfang im automatischen Platz.
-  Future<void> _begin(int stage, {int carried = 0, int round = 0, int? diff}) async {
+  Future<void> _begin(int stage, {int carried = 0, int round = 0, int? diff, bool fresh = false}) async {
     if (_loading) return;
     _loading = true;
     if (diff != null) stows.tlDiff.value = diff;
@@ -114,7 +118,11 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         _stage = stage;
         _round = round;
         _carried = carried;
-        _game = TlGame(level, difficulty: _difficulty, round: round);
+        if (fresh) _cheated = false;
+        _cheated = _cheated || _god || _weapons;
+        _game = TlGame(level, difficulty: _difficulty, round: round)
+          ..god = _god
+          ..allWeapons = _weapons;
         _scene = TlScene(level);
         _started = true;
         _paused = false;
@@ -125,10 +133,12 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         _toast = '${stage + 1} · ${tlStages[stage].name}';
         _toastUntil = 3;
       });
-      final stats = GameStats.parse(stows.gameStats.value);
-      stats.tl.played++;
-      stows.gameStats.value = stats.toJson();
-      _current.write(0);
+      if (!_cheated) {
+        final stats = GameStats.parse(stows.gameStats.value);
+        stats.tl.played++;
+        stows.gameStats.value = stats.toJson();
+        _current.write(0);
+      }
       _focus.requestFocus();
     } finally {
       _loading = false;
@@ -144,7 +154,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     return TlSave(stage: last ? 0 : _stage + 1, score: _carried + _game!.score, diff: _difficulty.index, round: last ? _round + 1 : _round, seconds: _game!.time.round());
   }
 
-  void _continueWith(TlSave s) => unawaited(_begin(s.stage, carried: s.score, round: s.round, diff: s.diff));
+  void _continueWith(TlSave s, {bool fresh = false}) => unawaited(_begin(s.stage, carried: s.score, round: s.round, diff: s.diff, fresh: fresh));
 
   void _go(_Screen screen) => setState(() {
     _sub = screen;
@@ -156,7 +166,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
 
   /// Bestwerte und Pokale festhalten, einmal je gewonnenem Level.
   void _record(TlGame g) {
-    if (_counted) return;
+    if (_counted || _cheated) return;
     _counted = true;
     final last = _stage == tlStages.length - 1;
     final stats = GameStats.parse(stows.gameStats.value)
@@ -247,7 +257,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   void _pause([String? reason]) {
     if (!_started || _paused || !mounted) return;
     unawaited(TlRumble.stop());
-    if (!_ended) _current.write(0);
+    if (!_ended && !_cheated) _current.write(0);
     setState(() {
       _sub = _Screen.main;
       _paused = true;
@@ -270,8 +280,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _axes = [for (final v in call.arguments as List) (v as num).toDouble()];
     if (_axes.any((v) => v.abs() > 0.4)) _padUsed = true;
     // Steuerkreuz in Menüs.
-    final dy = _axes[7];
-    if (dy != 0 && old[7] == 0) _move(dy > 0 ? 1 : -1);
+    int dir(List<double> a) => a[7] != 0 ? (a[7] > 0 ? 1 : -1) : (a[1].abs() > 0.6 ? (a[1] > 0 ? 1 : -1) : 0);
+    final dy = dir(_axes);
+    if (dy != 0 && dir(old) == 0) _move(dy);
     return null;
   }
 
@@ -297,11 +308,11 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     switch (_sub) {
       case _Screen.levels:
         final open = TlSave.unlocked(GameStats.parse(stows.gameStats.value).tl.bestLevel);
-        return [for (var i = 0; i <= open; i++) ('level$i', '${i + 1} · ${tlStages[i].name}', () => unawaited(_begin(i))), back];
+        return [for (var i = 0; i <= open; i++) ('level$i', '${i + 1} · ${tlStages[i].name}', () => unawaited(_begin(i, fresh: true))), back];
       case _Screen.slots:
         return [
           for (var slot = 0; slot <= TlSave.slots; slot++)
-            if (TlSave.read(slot) case final s?) ('slot$slot', '${TlSave.slotName(slot)} (${_date(s.updated!)})\n${_describe(s)}', () => _continueWith(s)),
+            if (TlSave.read(slot) case final s?) ('slot$slot', '${TlSave.slotName(slot)} (${_date(s.updated!)})\n${_describe(s)}', () => _continueWith(s, fresh: true)),
           back,
         ];
       case _Screen.store:
@@ -326,8 +337,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     final title = ('title', 'Zum Hauptmenü', _title);
     if (!_started) {
       return [
-        if (latest != null) ('continue', 'Fortsetzen: Level ${latest.stage + 1}', () => _continueWith(latest)),
-        ('start', 'Neues Spiel', () => unawaited(_begin(0))),
+        if (latest != null) ('continue', 'Fortsetzen: Level ${latest.stage + 1}', () => _continueWith(latest, fresh: true)),
+        ('start', 'Neues Spiel', () => unawaited(_begin(0, fresh: true))),
         ('levels', 'Level wählen', () => _go(_Screen.levels)),
         if (latest != null) ('slots', 'Spielstände', () => _go(_Screen.slots)),
         ('best', 'Bestenliste', () => _go(_Screen.best)),
@@ -340,6 +351,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (_paused) return [('resume', 'Weiter', _resume), ('restart', 'Level neu anfangen', _restart), diff, settings, title, leave];
     if (_game?.phase == TlPhase.won) {
       return [
+        if (!_cheated) ...[
         ('save-next', 'Speichern und weiter', () {
           _quitAfter = false;
           _go(_Screen.store);
@@ -348,7 +360,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
           _quitAfter = true;
           _go(_Screen.store);
         }),
-        ('next', 'Weiter ohne Speichern', () => _continueWith(_next)),
+        ],
+        ('next', _cheated ? 'Weiter (mit Cheats wird nicht gespeichert)' : 'Weiter ohne Speichern', () => _continueWith(_next)),
         title,
         leave,
       ];
@@ -379,6 +392,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.escape) return KeyEventResult.ignored;
     _keys.add(k);
     if (k.keyLabel.startsWith('Game Button')) _padUsed = true;
+    if (cheatCombo(_keys)) {
+      unawaited(_cheats());
+      return KeyEventResult.handled;
+    }
     final ok = k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space;
     final start = k == LogicalKeyboardKey.gameButtonStart || k == LogicalKeyboardKey.keyP;
     if (_menu) {
@@ -389,6 +406,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         _go(_sub == _Screen.overwrite ? _Screen.store : _Screen.main);
       } else if ((start || k == LogicalKeyboardKey.gameButtonB) && _paused) {
         _resume();
+      } else if (k == LogicalKeyboardKey.gameButtonB && _ended) {
+        _title();
       }
       return KeyEventResult.handled;
     }
@@ -420,8 +439,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     x += _axes[6] + (held(LogicalKeyboardKey.arrowRight) ? 1 : 0) - (held(LogicalKeyboardKey.arrowLeft) ? 1 : 0) + _touch.dx;
     y += _axes[7] + (held(LogicalKeyboardKey.arrowDown) ? 1 : 0) - (held(LogicalKeyboardKey.arrowUp) ? 1 : 0) + _touch.dy;
     _input
-      ..fire = _touchFire || held(LogicalKeyboardKey.gameButtonA) || held(LogicalKeyboardKey.keyF) || held(LogicalKeyboardKey.space)
-      ..bomb = _touchBomb || held(LogicalKeyboardKey.gameButtonB) || held(LogicalKeyboardKey.gameButtonX) || held(LogicalKeyboardKey.keyG)
+      // Manche Geräte melden A als Bestätigen-Taste; außerdem zählt, was das System als gedrückt führt.
+      ..fire = _touchFire || const [LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.keyF, LogicalKeyboardKey.space, LogicalKeyboardKey.enter, LogicalKeyboardKey.select, LogicalKeyboardKey.numpadEnter].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
+      ..bomb = _touchBomb || const [LogicalKeyboardKey.gameButtonB, LogicalKeyboardKey.gameButtonX, LogicalKeyboardKey.keyG].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
       ..x = x.clamp(-1, 1)
       ..y = y.clamp(-1, 1);
   }
@@ -454,6 +474,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
           'power1' => TlPowerKind.shield.label,
           'power2' => TlPowerKind.fuel.label,
           'power3' => TlPowerKind.life.label,
+          'power4' => TlPowerKind.ammo.label,
+          'ammo' => 'Aufmunitioniert',
+          'empty' => 'Keine Munition – zum Depot oder zur Basis',
           'low' => 'Treibstoff knapp – zur Tankstation!',
           'shield' => 'Die Anlage ist geschützt: erst alle Verschütteten an Bord nehmen',
           'rescue' => 'An Bord!',
@@ -481,63 +504,79 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     setState(() {});
   }
 
-  Future<void> _settings() async {
-    // Im Blatt steuert Android das Steuerkreuz wieder selbst.
+  /// Ein Menüblatt, in dem der Controller alles bedient.
+  Future<void> _sheet(String title, List<PadRow> Function() rows) async {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    _keys.clear();
+    // Im Blatt steuert Android Steuerkreuz und Stick wieder selbst.
     unawaited(_send(_stick, 'capture', {'on': false}));
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: false,
-      isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, set) {
-          Widget toggle(String key, String label, bool value, ValueChanged<bool> on) => SwitchListTile(key: Key(key), title: Text(label), value: value, onChanged: (v) => set(() => on(v)));
-          Widget slider(String label, double value, double from, double to, ValueChanged<double> on) =>
-              ListTile(title: Text(label), subtitle: Slider(value: value.clamp(from, to), min: from, max: to, onChanged: (v) => set(() => on(v))));
-          return CallbackShortcuts(
-            bindings: {const SingleActivator(LogicalKeyboardKey.gameButtonB): () => Navigator.of(context).pop()},
-            child: SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: const Text('Rüttler'),
-                    subtitle: Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final (i, label) in const ['Aus', 'Schwach', 'Normal', 'Stark'].indexed)
-                          ChoiceChip(
-                            autofocus: i == 0,
-                            label: Text(label),
-                            selected: stows.tlRumble.value == i,
-                            onSelected: (_) {
-                              set(() => stows.tlRumble.value = i);
-                              unawaited(TlRumble.play('bomb'));
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                  toggle('tl-device-rumble', 'Ohne Controller das Gerät vibrieren lassen', stows.tlDeviceRumble.value, (v) => stows.tlDeviceRumble.value = v),
-                  ListTile(title: const Text('Rüttler testen'), trailing: const Icon(Icons.vibration), onTap: () => unawaited(TlRumble.play('crash'))),
-                  toggle('tl-sound', 'Geräusche', stows.tlSound.value, (v) => stows.tlSound.value = v),
-                  toggle('tl-shake', 'Bildschirmwackeln', stows.tlShake.value, (v) => stows.tlShake.value = v),
-                  toggle('tl-swap', 'Mit dem rechten Stick fliegen', stows.tlSwapSticks.value, (v) => stows.tlSwapSticks.value = v),
-                  slider('Totzone der Sticks', stows.tlDeadZone.value, 0.05, 0.4, (v) => stows.tlDeadZone.value = v),
-                  toggle('tl-left', 'Touch für Linkshänder', stows.tlLeftHanded.value, (v) => stows.tlLeftHanded.value = v),
-                  slider('Größe der Touch-Knöpfe', stows.tlPadSize.value, 0.7, 1.5, (v) => stows.tlPadSize.value = v),
-                  slider('Deckkraft der Touch-Knöpfe', stows.tlPadAlpha.value, 0.2, 1, (v) => stows.tlPadAlpha.value = v),
-                ],
-              ),
-            ),
-          ),
-          );
-        },
-      ),
-    );
+    await showPadSheet(context, title, rows);
+    _sheetOpen = false;
     if (!mounted) return;
+    _keys.clear();
     unawaited(_send(_stick, 'capture', {'on': true}));
     _focus.requestFocus();
+  }
+
+  Future<void> _settings() {
+    String onOff(bool v) => v ? 'an' : 'aus';
+    PadRow toggle(String id, String label, bool value, ValueChanged<bool> set) => PadRow(id, '$label: ${onOff(value)}', onStep: (_) => set(!value));
+    PadRow scale(String id, String label, double value, double from, double to, double by, ValueChanged<double> set) =>
+        PadRow(id, '$label: ${(value * 100).round()} %', onStep: (d) => set((value + d * by).clamp(from, to)), onSelect: () => set(value + by > to + 0.001 ? from : min(to, value + by)));
+    const rumble = ['Aus', 'Schwach', 'Normal', 'Stark'];
+    return _sheet('Einstellungen', () => [
+      PadRow('tl-rumble', 'Rüttler: ${rumble[stows.tlRumble.value.clamp(0, 3)]}', onStep: (d) {
+        stows.tlRumble.value = (stows.tlRumble.value + d) % rumble.length;
+        unawaited(TlRumble.play('bomb'));
+      }),
+      toggle('tl-device-rumble', 'Ohne Controller das Gerät vibrieren lassen', stows.tlDeviceRumble.value, (v) => stows.tlDeviceRumble.value = v),
+      PadRow('tl-rumble-test', 'Rüttler testen', onSelect: () => unawaited(TlRumble.play('crash'))),
+      toggle('tl-sound', 'Geräusche', stows.tlSound.value, (v) => stows.tlSound.value = v),
+      toggle('tl-shake', 'Bildschirmwackeln', stows.tlShake.value, (v) => stows.tlShake.value = v),
+      toggle('tl-swap', 'Mit dem rechten Stick fliegen', stows.tlSwapSticks.value, (v) => stows.tlSwapSticks.value = v),
+      scale('tl-dead', 'Totzone der Sticks', stows.tlDeadZone.value, 0.05, 0.4, 0.05, (v) => stows.tlDeadZone.value = v),
+      toggle('tl-left', 'Touch für Linkshänder', stows.tlLeftHanded.value, (v) => stows.tlLeftHanded.value = v),
+      scale('tl-size', 'Größe der Touch-Knöpfe', stows.tlPadSize.value, 0.7, 1.5, 0.1, (v) => stows.tlPadSize.value = v),
+      scale('tl-alpha', 'Deckkraft der Touch-Knöpfe', stows.tlPadAlpha.value, 0.2, 1, 0.1, (v) => stows.tlPadAlpha.value = v),
+    ]);
+  }
+
+  /// Beide Sticks gedrückt: unverletzlich, alle Waffen, Levelsprung.
+  Future<void> _cheats() async {
+    if (_sheetOpen || _game == null) return;
+    final running = _started && !_paused && !_ended;
+    if (running) _pause('Cheatmenü');
+    var target = _stage;
+    var jump = false;
+    void apply() {
+      if (_god || _weapons) _cheated = true;
+      _game
+        ?..god = _god
+        ..allWeapons = _weapons;
+    }
+
+    await _sheet('Cheatmenü', () => [
+      PadRow('cheat-god', 'Godmode (unverletzlich, alle Waffen): ${_god ? 'an' : 'aus'}', onStep: (_) {
+        _god = !_god;
+        apply();
+      }),
+      PadRow('cheat-weapons', 'Alle Waffen (Streuschuss, keine Munitionsgrenze): ${_weapons || _god ? 'an' : 'aus'}', onStep: (_) {
+        _weapons = !_weapons;
+        apply();
+      }),
+      PadRow('cheat-level', 'Zu Level ${target + 1}: ${tlStages[target].name}', onStep: (d) => target = (target + d) % tlStages.length, onSelect: () {
+        jump = true;
+        Navigator.of(context).pop();
+      }),
+    ]);
+    if (!mounted) return;
+    if (jump) {
+      _cheated = true;
+      await _begin(target, round: _round);
+    } else if (running) {
+      _resume();
+    }
   }
 
   @override
@@ -613,7 +652,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Gerettet ${game.saved}/${game.people.length} · an Bord ${game.aboard} · Leben ${game.lives}\n$status',
+                    'Gerettet ${game.saved}/${game.people.length} · an Bord ${game.aboard} · Leben ${game.lives}\nSchuss ${game.endless ? '∞' : game.ammo} · Bomben ${game.endless ? '∞' : game.bombsLeft}${_cheated ? ' · CHEATS' : ''}\n$status',
                     key: const Key('tl-progress'),
                     style: const TextStyle(color: Colors.white, fontSize: 13),
                   ),
@@ -764,7 +803,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
             Text('Level ${_stage + 1}: ${game.score} Punkte · $minutes:$seconds Minuten\nGesamt: ${_carried + game.score} Punkte', key: const Key('tl-result'), textAlign: TextAlign.center, style: bright),
           if (!_started)
             const Text(
-              'Bomb den Eingang frei, rette alle durch langsames Überfliegen, spreng die Anlage ganz unten und kehr zur Basis zurück.\nFels ist tödlich. Aufsetzen nur auf Tankstationen.',
+              'Bomb den Eingang frei, rette alle durch langsames Überfliegen, spreng die Anlage ganz unten und kehr zur Basis zurück.\nFels ist tödlich. Aufsetzen nur auf Tankstationen. Munition gibt es an der Basis und an den grünen Depots.',
               textAlign: TextAlign.center,
               style: soft,
             ),

@@ -2971,3 +2971,10 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Tiefenlicht: acht Level (Tropfsteine, Windkamine, Hebetore, Sporenpilze, zwei dunkle Level, Endgegner), Levelwahl, drei Speicherplätze plus automatischer Stand (laufen mit den gemerkten Partien im Abgleich), Bestenliste je Level, zehn Pokale, nach dem Sieg weitere Runden. Fortgesetzt wird am Levelanfang, nicht mitten im Level. Die Bestenliste bleibt je Gerät. Noch ohne Musik und Tastenbelegung.
 - Power-Ups zufällig (nach Abschüssen und frei auftauchend), je leichter desto häufiger. Schwer: mehr und zähere Gegner, bis zu zwei Geisterhubschrauber, stärkerer Endgegner. Controller-Knöpfe bleiben in den Flugspielen auch dann im Spiel, wenn der Fokus woanders liegt.
+
+## 2.21.0
+
+- Flugspiele: Menüs, Einstellungen und Ton per Controller (hoch/runter, A, links/rechts, B). Beide Sticks gedrückt öffnen das Cheatmenü (Godmode, alle Waffen, Sprung zu Level bzw. Abschnitt). Ein Flug mit Cheats zählt nicht in Bestenliste und Pokalen; Tiefenlicht speichert dann nicht.
+- Tiefenlicht: Die Kanone schießt in Neigungsrichtung. Kanone und Bomben haben begrenzte Munition; aufgefüllt wird an der Basis, an Depots und durch Kapseln. Ohne Bomben rückt nach acht Sekunden eine nach. Feuer reagiert auch, wenn das Gerät A als Bestätigen-Taste meldet.
+- Pyrojet: Power-Ups sind bei jedem Flug neu verteilt.
+- Favoriten: Auf dem Telefon steht „Alle Apps“ vorn.

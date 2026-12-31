@@ -139,6 +139,7 @@ class TlPainter extends CustomPainter {
     _gates(canvas, view);
     _places(canvas);
     _hazards(canvas);
+    _depots(canvas);
     _people(canvas);
     _foes(canvas);
     _powers(canvas);
@@ -413,6 +414,18 @@ class TlPainter extends CustomPainter {
     }
   }
 
+  void _depots(Canvas canvas) {
+    for (final d in game.level.depots) {
+      final box = Rect.fromCenter(center: Offset(d.x, d.y), width: 22, height: 16);
+      canvas
+        ..drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(3)), Paint()..color = const Color(0xFF6B7F3A))
+        ..drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(3)), Paint()..color = const Color(0xFFD7E89A)..style = PaintingStyle.stroke..strokeWidth = 1.5);
+      for (final dx in const [-5.0, 0.0, 5.0]) {
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(d.x + dx, d.y), width: 3, height: 9), const Radius.circular(1.5)), Paint()..color = const Color(0xFFFFD36B));
+      }
+    }
+  }
+
   void _people(Canvas canvas) {
     for (final p in game.people) {
       if (!p.waiting) continue;
@@ -492,12 +505,12 @@ class TlPainter extends CustomPainter {
   void _powers(Canvas canvas) {
     for (final p in game.powers) {
       final at = Offset(p.x, p.y + sin(scene.clock * 4) * 3);
-      final color = const [Color(0xFF39D6E8), Color(0xFF9B7CFF), Color(0xFF8CFF6A), Color(0xFFFF6A8A)][p.kind.index];
+      final color = const [Color(0xFF39D6E8), Color(0xFF9B7CFF), Color(0xFF8CFF6A), Color(0xFFFF6A8A), Color(0xFFFFD36B)][p.kind.index];
       canvas
         ..drawCircle(at, 20, _glow(at, 20, color.withValues(alpha: 0.7)))
         ..drawCircle(at, 9, Paint()..color = color);
       final text = TextPainter(
-        text: TextSpan(text: const ['S', 'O', 'T', '+'][p.kind.index], style: const TextStyle(color: Color(0xFF101820), fontSize: 12, fontWeight: FontWeight.w900)),
+        text: TextSpan(text: const ['S', 'O', 'T', '+', 'M'][p.kind.index], style: const TextStyle(color: Color(0xFF101820), fontSize: 12, fontWeight: FontWeight.w900)),
         textDirection: TextDirection.ltr,
       )..layout();
       text
@@ -550,7 +563,7 @@ class TlPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(game.x, game.y)
-      ..rotate(game.tilt * 0.5);
+      ..rotate(game.tilt * TlConfig.tiltShow);
     // Bordkanone zeigt, wohin geschossen wird.
     canvas.drawRect(Rect.fromLTWH(game.facing > 0 ? 8 : -20, 2, 12, 4), Paint()..color = const Color(0xFF39424B));
     final arm = Paint()..color = const Color(0xFF7D8A96)..strokeWidth = 3;
@@ -589,6 +602,9 @@ class TlPainter extends CustomPainter {
     void dot(double x, double y, Color c, double r) => canvas.drawCircle(origin + Offset(x / TlConfig.tile * cell, y / TlConfig.tile * cell), r, Paint()..color = c);
     for (final p in level.pads) {
       dot(p.x, p.y, const Color(0xFFE5E9EE), cell * 0.8);
+    }
+    for (final d in level.depots) {
+      dot(d.x, d.y, const Color(0xFFD7E89A), cell * 0.7);
     }
     for (final p in game.people) {
       if (p.waiting) dot(p.at.x, p.at.y, const Color(0xFFFF5A4A), cell * 0.8);

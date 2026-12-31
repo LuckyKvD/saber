@@ -28,6 +28,10 @@ enum TlDifficulty {
   hard('Schwer', 3, 1.4, 0.7, 14, 0.18, 60, 56, 2);
 
   const TlDifficulty(this.label, this.lives, this.damage, this.pause, this.ghostEvery, this.dropChance, this.powerEvery, this.bossHits, this.maxGhosts);
+
+  /// Munition für Kanone und Bomben bei vollem Vorrat.
+  int get maxAmmo => const [200, 150, 110][index];
+  int get maxBombs => const [20, 15, 10][index];
   final String label;
   final int lives;
   final double damage, pause, ghostEvery, dropChance, powerEvery;
@@ -38,7 +42,8 @@ enum TlPowerKind {
   spread('Streuschuss'),
   shield('Schutzschild'),
   fuel('Voller Tank'),
-  life('Extraleben');
+  life('Extraleben'),
+  ammo('Munition');
 
   const TlPowerKind(this.label);
   final String label;
@@ -98,6 +103,12 @@ class TlGame {
   }
 
   final Random _random;
+
+  /// Cheats: unverletzlich (Fels stößt nur weg) und alle Waffen ohne Munitionsgrenze.
+  bool god = false, allWeapons = false;
+  bool get endless => god || allWeapons;
+  int ammo = 0, bombsLeft = 0;
+  double _reserve = 0;
   double _powerWait = 0;
   bool get _hard => difficulty == TlDifficulty.hard;
 
@@ -202,6 +213,8 @@ class TlGame {
     lives = difficulty.lives;
     powers.clear();
     spread = shield = 0;
+    _rearm();
+    _reserve = 0;
     _ghostWait = _ghostEvery;
     _powerWait = difficulty.powerEvery * (0.5 + _random.nextDouble());
     phase = TlPhase.flying;
@@ -248,6 +261,29 @@ class TlGame {
     }
   }
 
+  void _rearm() {
+    ammo = difficulty.maxAmmo;
+    bombsLeft = difficulty.maxBombs;
+  }
+
+  /// An der Basis und an Depots wird aufmunitioniert; ohne Bomben hilft die Notreserve.
+  void _supply(double dt) {
+    final low = ammo < difficulty.maxAmmo || bombsLeft < difficulty.maxBombs;
+    if (low && (atBase || level.depots.any((d) => _dist(x, y, d.x, d.y) < TlConfig.rescueReach && level.sees(d.x, d.y, x, y)))) {
+      _rearm();
+      events.add('ammo');
+    }
+    if (bombsLeft > 0) {
+      _reserve = 0;
+      return;
+    }
+    _reserve += dt;
+    if (_reserve >= TlConfig.reserveAfter) {
+      _reserve = 0;
+      bombsLeft = 1;
+    }
+  }
+
   static double _dist(double ax, double ay, double bx, double by) => sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
 
   bool get atBase => _dist(x, y, level.start.x, level.start.y) < 60;
@@ -273,9 +309,8 @@ class TlGame {
     const dt = TlConfig.step;
     if (phase == TlPhase.won || phase == TlPhase.over) return;
     if (plantDestroyed) {
-      escape -= dt;
-      if (escape <= 0) {
-        escape = 0;
+      escape = max(0, escape - dt);
+      if (escape <= 0 && !god) {
         phase = TlPhase.over;
         events.add('crash');
         return;
@@ -324,6 +359,7 @@ class TlGame {
     _foes(dt);
     if (phase != TlPhase.flying) return;
     _people();
+    _supply(dt);
     _fuel(dt, mag);
   }
 
@@ -331,7 +367,7 @@ class TlGame {
   void _collide() {
     landed = false;
     // Ein Tor, das sich über dem Hubschrauber schließt, zerquetscht ihn.
-    if (level.solidAt(x, y)) return _crash();
+    if (level.solidAt(x, y)) return _crash(); // mit Unverwundbarkeit folgenlos
     final h = level.hit(x, y, TlConfig.mothRadius + 0.5);
     if (h == null) return;
     final pad = level.pads.where((p) => (p.x - x).abs() <= TlConfig.padHalf && (p.y - y - TlConfig.mothRadius).abs() < 8).firstOrNull;
@@ -348,7 +384,18 @@ class TlGame {
       return;
     }
     // Der halbe Punkt Spielraum gilt nur fürs Aufsetzen.
-    if (h.depth > 0.5) _crash();
+    if (h.depth <= 0.5) return;
+    if (!god) return _crash();
+    // Unverwundbar: aus dem Fels heraus und weggestoßen.
+    x += h.nx * h.depth;
+    y += h.ny * h.depth;
+    final into = vx * h.nx + vy * h.ny;
+    if (into < 0) {
+      vx -= into * h.nx;
+      vy -= into * h.ny;
+    }
+    vx += h.nx * 90;
+    vy += h.ny * 90;
   }
 
   /// Geisterhubschrauber tauchen nur unter der Erde auf und fliegen durch den Fels.
@@ -447,8 +494,11 @@ class TlGame {
 
   /// Extraleben sind selten.
   TlPowerKind _randomPower() {
-    final roll = _random.nextInt(10);
-    return roll < 3 ? TlPowerKind.spread : (roll < 6 ? TlPowerKind.shield : (roll < 9 ? TlPowerKind.fuel : TlPowerKind.life));
+    final roll = _random.nextInt(20);
+    if (roll < 5) return TlPowerKind.spread;
+    if (roll < 10) return TlPowerKind.shield;
+    if (roll < 14) return TlPowerKind.fuel;
+    return roll < 18 ? TlPowerKind.ammo : TlPowerKind.life;
   }
 
   void _powers() {
@@ -466,19 +516,21 @@ class TlGame {
           fuel = hull = 100;
         case TlPowerKind.life:
           lives++;
+        case TlPowerKind.ammo:
+          _rearm();
       }
       events.add('power${p.kind.index}');
     }
   }
 
   void _damage(double amount) {
-    if (shield > 0) return;
+    if (god || shield > 0) return;
     hull -= amount * difficulty.damage;
     if (hull <= 0) _crash();
   }
 
   void _crash() {
-    if (phase != TlPhase.flying) return;
+    if (god || phase != TlPhase.flying) return;
     lostLife = true;
     hull = 0;
     lives--;
@@ -495,6 +547,7 @@ class TlGame {
     vx = vy = 0;
     hull = 100;
     fuel = 100;
+    _rearm();
     enemyShots.clear();
     phase = TlPhase.flying;
   }
@@ -503,15 +556,25 @@ class TlGame {
     _shotWait -= dt;
     _bombWait -= dt;
     if (input.fire && _shotWait <= 0) {
-      _shotWait = TlConfig.shotPause;
-      usedCannon = true;
-      for (final up in spread > 0 ? const [-90.0, 0.0, 90.0] : const [0.0]) {
-        shots.add(TlShot(x + facing * 18, y + 2, facing * TlConfig.shotSpeed + vx * 0.3, up, TlConfig.shotLife));
+      if (ammo <= 0 && !endless) {
+        _shotWait = 1;
+        events.add('empty');
+      } else {
+        _shotWait = TlConfig.shotPause;
+        usedCannon = true;
+        if (!endless) ammo--;
+        // Geschossen wird in die Richtung, in die sich der Hubschrauber neigt.
+        final angle = tilt * TlConfig.tiltShow;
+        final ax = facing * cos(angle), ay = facing * sin(angle);
+        for (final up in spread > 0 || endless ? const [-90.0, 0.0, 90.0] : const [0.0]) {
+          shots.add(TlShot(x + ax * 18, y + 2 + ay * 18, ax * TlConfig.shotSpeed + vx * 0.3, ay * TlConfig.shotSpeed + up, TlConfig.shotLife));
+        }
+        events.add('shoot');
       }
-      events.add('shoot');
     }
-    if (input.bomb && _bombWait <= 0) {
+    if (input.bomb && _bombWait <= 0 && (bombsLeft > 0 || endless)) {
       _bombWait = TlConfig.bombPause;
+      if (!endless) bombsLeft--;
       shots.add(TlShot(x, y + 14, vx * 0.6, max(60, vy), 4, bomb: true));
       events.add('drop');
     }
@@ -699,7 +762,7 @@ class TlGame {
       fuel = min(100, fuel + TlConfig.charge * dt);
       hull = min(100, hull + TlConfig.repair * dt);
     } else {
-      fuel = max(0, fuel - (TlConfig.drainIdle + TlConfig.drainThrust * mag) * dt);
+      fuel = god ? 100 : max(0, fuel - (TlConfig.drainIdle + TlConfig.drainThrust * mag) * dt);
     }
     _lowWait -= dt;
     if (fuel < TlConfig.lowFuel && !landed && _lowWait <= 0) {

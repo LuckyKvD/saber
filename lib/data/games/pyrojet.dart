@@ -237,12 +237,18 @@ class PyInput {
 enum PyPhase { ready, playing, dying, over, won }
 
 class PyGame {
-  PyGame({int seed = 7, this.classic = true, this.difficulty = PyDifficulty.normal}) : _seed = seed {
+  PyGame({int seed = 7, int powerSeed = 7, this.classic = true, this.difficulty = PyDifficulty.normal}) : _seed = seed, _powerRandom = Random(powerSeed) {
     _build();
     reset();
   }
 
   final int _seed;
+
+  /// Eigener Zufall für die Power-Ups: So liegen sie bei jedem Flug anders, das Gelände bleibt gleich.
+  final Random _powerRandom;
+
+  /// Cheats: unverletzlich (Wände stoßen nur weg) und alle Waffen.
+  bool god = false, allWeapons = false;
   final PyDifficulty difficulty;
 
   /// Klassisch: eine Taste feuert Laser und Bombe. Sonst getrennte Tasten.
@@ -377,6 +383,7 @@ class PyGame {
     _extraNext = PyConst.extraLifeEvery.toDouble();
     _checkpoint = 0;
     _resetPowers();
+    _placePowers();
     for (final t in _targets) {
       t.alive = true;
       t.launched = false;
@@ -387,6 +394,15 @@ class PyGame {
 
   void start() {
     if (phase == PyPhase.ready) phase = PyPhase.playing;
+  }
+
+  /// Cheat: an den Anfang des Abschnitts [s] springen.
+  void jumpTo(int s) {
+    scroll = max(0, (s.clamp(0, PyConst.sections - 1) * PyConst.sectionCols * PyConst.col).toDouble() - 40);
+    _checkpoint = scroll;
+    _respawn();
+    invuln = 1.8;
+    phase = PyPhase.playing;
   }
 
   /// Nach dem Sieg weiterspielen: mit dem Punktestand in die nächste, schnellere Runde.
@@ -621,7 +637,13 @@ class PyGame {
         c += gap + r.nextInt(max(4, gap ~/ 2));
       }
     }
-    // Satelliten mit Power-Ups: harmlos, langsam, je Abschnitt ein paar.
+    _spawns.sort((a, b) => a.x.compareTo(b.x));
+  }
+
+  /// Satelliten mit Power-Ups: harmlos, langsam, je Abschnitt ein paar, bei jedem Flug neu verteilt.
+  void _placePowers() {
+    final r = _powerRandom;
+    _spawns.removeWhere((e) => e.kind == PyEnemyKind.satellite);
     const powerWeights = [3, 3, 2, 3, 1];
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
@@ -683,6 +705,13 @@ class PyGame {
     }
 
     _clock += dt;
+    if (god) fuel = 100;
+    if (god || allWeapons) {
+      spreadT = max(spreadT, 2);
+      dropT = 0;
+      missiles = max(missiles, 12);
+      areaBombs = max(areaBombs, 6);
+    }
     if (banner > 0) banner = max(0, banner - dt);
     if (powerBanner > 0) powerBanner = max(0, powerBanner - dt);
     if (invuln > 0) invuln = max(0, invuln - dt);
@@ -782,7 +811,11 @@ class PyGame {
     bombs.removeWhere((b) => b.y > PyConst.h + 8 || b.x > PyConst.w + 8);
 
     // Schiff gegen Gelände, Gegner und Geschosse
-    if (invuln <= 0 && _shipCrashed()) _die();
+    if (god) {
+      _bounce();
+    } else if (invuln <= 0 && _shipCrashed()) {
+      _die();
+    }
   }
 
   void _enemies(double dt, double sp) {
@@ -930,6 +963,16 @@ class PyGame {
       if (s.x > shipX + 2 && s.x < shipX + PyConst.shipW - 2 && s.y > shipY && s.y < shipY + PyConst.shipH) return true;
     }
     return false;
+  }
+
+  /// Unverwundbar: aus dem Gelände zurück in den freien Raum schieben.
+  void _bounce() {
+    var lo = PyConst.hud.toDouble(), hi = PyConst.h - PyConst.shipH;
+    for (var c = _colAt(shipX); c <= _colAt(shipX + PyConst.shipW); c++) {
+      if (ceilAt(c) > 0) lo = max(lo, ceilingY(c) + 1);
+      hi = min(hi, groundY(c) - PyConst.shipH - 1);
+    }
+    shipY = hi > lo ? shipY.clamp(lo, hi) : hi;
   }
 
   void _terrainHits() {

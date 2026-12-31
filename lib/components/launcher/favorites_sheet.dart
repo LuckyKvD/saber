@@ -65,12 +65,14 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                   key: const Key('favorites-sheet'),
                   alignment: WrapAlignment.start,
                   children: [
+                    // Auf dem Telefon steht „Alle Apps“ vorn, dort erreicht man es schneller.
+                    if (MediaQuery.sizeOf(context).shortestSide < 600) _AllTile(onTap: () => Navigator.pop(context, true)),
                     for (final a in favs)
                       Opacity(
                         opacity: _moving == a.package ? 0.35 : 1,
                         child: _Tile(app: a, onTap: () => _moving == null ? _launch(context, a) : _place(a.package), onLongPress: () => _menu(a, favs.length)),
                       ),
-                    _AllTile(onTap: () => Navigator.pop(context, true)),
+                    if (MediaQuery.sizeOf(context).shortestSide >= 600) _AllTile(onTap: () => Navigator.pop(context, true)),
                   ],
                 ),
               ],
