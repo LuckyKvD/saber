@@ -3,24 +3,32 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:saber/data/prefs.dart';
 
-/// Rüttler von Tiefenlicht: tiefer Motor für Wucht, hoher für Feines.
+/// Rüttler von Tiefenlicht. Die Muster nennen Wucht und Feines getrennt, gesendet wird der stärkere Wert.
 abstract final class TlRumble {
   static const _channel = MethodChannel('de.luckykvd.feder/rumble');
 
   /// Ereignis → Impulse (Dauer ms, tief 0–255, hoch 0–255, Pause davor ms).
   static const patterns = <String, List<(int, int, int, int)>>{
-    'wall': [(30, 0, 110, 0)],
-    'hit': [(90, 180, 120, 0)],
-    'grab': [(35, 0, 170, 0), (35, 0, 170, 60)],
-    'release': [(25, 0, 90, 0)],
-    'swing': [(25, 55, 0, 0)],
-    'clink': [(30, 0, 140, 0)],
+    'wall': [(60, 0, 140, 0)],
+    'hit': [(130, 220, 160, 0)],
+    'hurt': [(150, 200, 180, 0)],
+    'shoot': [(40, 0, 90, 0)],
+    'bomb': [(180, 230, 150, 0)],
+    'kill': [(90, 0, 200, 0)],
+    'plant': [(70, 150, 0, 0)],
+    'destroyed': [(500, 255, 255, 0), (300, 200, 120, 80), (500, 230, 90, 80)],
+    'grab': [(60, 0, 190, 0), (60, 0, 190, 70)],
+    'release': [(60, 0, 120, 0)],
+    'rescue': [(70, 0, 160, 0), (90, 0, 220, 60)],
+    'delivered': [(100, 140, 0, 0), (140, 200, 0, 60)],
+    'swing': [(60, 90, 0, 0)],
+    'clink': [(60, 0, 150, 0)],
     'broken': [(200, 200, 200, 0)],
-    'crash': [(250, 255, 220, 0), (200, 170, 90, 10), (250, 90, 40, 10)],
-    'low': [(70, 150, 0, 0), (70, 110, 0, 110)],
-    'lantern': [(120, 60, 0, 0), (140, 120, 40, 0), (220, 200, 90, 0)],
-    'secret': [(40, 0, 120, 0), (40, 0, 180, 70)],
-    'won': [(150, 120, 120, 0), (150, 170, 170, 90), (400, 230, 200, 90)],
+    'crash': [(300, 255, 220, 0), (250, 170, 90, 30), (300, 110, 40, 30)],
+    'low': [(90, 160, 0, 0), (90, 130, 0, 120)],
+    'lantern': [(120, 100, 0, 0), (160, 170, 40, 0), (240, 220, 90, 0)],
+    'secret': [(60, 0, 150, 0), (60, 0, 200, 80)],
+    'won': [(200, 150, 150, 0), (200, 200, 200, 90), (450, 240, 200, 90)],
   };
 
   /// Stärke je Einstellung: aus, schwach, normal, stark.
@@ -41,7 +49,9 @@ abstract final class TlRumble {
       if (run != _run) return;
       wait = ms;
       try {
-        final ok = await _channel.invokeMethod<bool>('rumble2', {'ms': ms, 'low': amp(low), 'high': amp(high)}) ?? false;
+        // Derselbe Weg wie in Pyrojet: beide Motoren gemeinsam mit dem stärkeren Wert.
+        final strong = amp(low) > amp(high) ? amp(low) : amp(high);
+        final ok = await _channel.invokeMethod<bool>('rumble', {'ms': ms, 'amp': strong}) ?? false;
         if (!ok && stows.tlDeviceRumble.value) unawaited(low > 150 ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact());
       } on MissingPluginException {
         return;

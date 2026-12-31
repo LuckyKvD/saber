@@ -2953,3 +2953,7 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Ruhetag: richtet sich nach den Vitalwerten aus Health Connect (Ruhepuls bzw. Puls im Schlaf, Herzfrequenzvariabilität, Schlaf, Atemfrequenz, Temperatur) gegen den eigenen Schnitt der vier Wochen davor. Ein deutliches oder zwei auffällige Zeichen; ein einzelnes nur nach drei aktiven Tagen. Ohne 14 Vergleichstage sagt die Karte, dass Werte fehlen.
 - Tiefenlicht, Etappe 1: neues Höhlenflugspiel mit der Motte, Seilwinde, Licht, Energie, drei Laternen in der Karte Moosgrotte (`assets/tiefenlicht/level1.txt`), Controller mit stufenlosen Sticks, getrennte Rüttlermotoren, Touch. Werte in `tl_config.dart`. Noch ohne Gegner, Speichern, Bestenliste, Pokale, Ton, Musik und Tastenbelegung.
+
+## 2.19.1
+
+- Tiefenlicht: heller Höhlen-Shooter mit Rettungsauftrag (Bordkanone, Bomben, Geschütze, Wachkugeln, Flatterlinge, Verschüttete per Landung oder Winde, Bohranlage mit Schild, Flucht zur Basis), Pfeil zum nächsten Ziel, eigene Geräusche. Dunkle Karten sind für spätere Level vorgesehen. Rüttler über denselben Weg wie Pyrojet.

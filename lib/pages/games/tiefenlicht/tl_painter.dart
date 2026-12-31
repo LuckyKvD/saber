@@ -133,17 +133,24 @@ class TlPainter extends CustomPainter {
       oy += cos(scene.clock * 77) * scene.shake * 5;
     }
     canvas.translate(-ox, -oy);
+    _water(canvas, view);
     _rock(canvas, view);
     _places(canvas);
     _cores(canvas);
+    _people(canvas);
+    _foes(canvas);
+    _shots(canvas);
     if (game.phase != TlPhase.crashed) _moth(canvas);
     final paint = Paint();
     for (final s in scene.sparks) {
       if (s.life > 0) canvas.drawCircle(Offset(s.x, s.y), 1.8, paint..color = s.color.withValues(alpha: s.color.a * min(1, s.life * 2)));
     }
     canvas.translate(ox, oy);
-    _darkness(canvas, view, ox, oy);
-    _dust(canvas, view, ox, oy);
+    if (game.level.dark) {
+      _darkness(canvas, view, ox, oy);
+      _dust(canvas, view, ox, oy);
+    }
+    _arrow(canvas, view, ox, oy);
     canvas.restore();
     if (map) _map(canvas, size);
   }
@@ -152,9 +159,16 @@ class TlPainter extends CustomPainter {
   void _background(Canvas canvas, Size view) {
     canvas.drawRect(
       Offset.zero & view,
-      Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF10262B), Color(0xFF1B3A34), Color(0xFF0C1A1C)]).createShader(Offset.zero & view),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: game.level.dark ? const [Color(0xFF10262B), Color(0xFF1B3A34), Color(0xFF0C1A1C)] : const [Color(0xFF8FD0DE), Color(0xFF6FB3B8), Color(0xFF3F7F86)],
+        ).createShader(Offset.zero & view),
     );
-    for (final (depth, color, step, len) in const [(0.15, Color(0xFF1F403C), 130.0, 150.0), (0.3, Color(0xFF173330), 90.0, 110.0), (0.55, Color(0xFF10272A), 70.0, 80.0)]) {
+    for (final (depth, color, step, len) in game.level.dark
+        ? const [(0.15, Color(0xFF1F403C), 130.0, 150.0), (0.3, Color(0xFF173330), 90.0, 110.0), (0.55, Color(0xFF10272A), 70.0, 80.0)]
+        : const [(0.15, Color(0xFF5F9DA2), 130.0, 150.0), (0.3, Color(0xFF4C878D), 90.0, 110.0), (0.55, Color(0xFF3A7078), 70.0, 80.0)]) {
       final shift = scene.camX * depth, lift = scene.camY * depth * 0.4;
       final paint = Paint()..color = color;
       for (var i = (shift / step).floor() - 1; i * step - shift < view.width + step; i++) {
@@ -171,8 +185,14 @@ class TlPainter extends CustomPainter {
 
   void _rock(Canvas canvas, Size view) {
     const size = TlConfig.tile * TlScene.chunk;
-    final rim = Paint()..color = const Color(0xFF4E7A45);
-    final body = Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3440), Color(0xFF221F2A), Color(0xFF38303A)], tileMode: TileMode.mirror).createShader(const Rect.fromLTWH(0, 0, 420, 420));
+    final rim = Paint()..color = game.level.dark ? const Color(0xFF4E7A45) : const Color(0xFF8CC152);
+    final body = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: game.level.dark ? const [Color(0xFF3A3440), Color(0xFF221F2A), Color(0xFF38303A)] : const [Color(0xFF8A6A50), Color(0xFF6B4F3E), Color(0xFF7D5E47)],
+        tileMode: TileMode.mirror,
+      ).createShader(const Rect.fromLTWH(0, 0, 420, 420));
     final chunks = <(Path, Path)>[];
     for (var y = (scene.camY / size).floor() - 1; y <= ((scene.camY + view.height) / size).floor() + 1; y++) {
       for (var x = (scene.camX / size).floor() - 1; x <= ((scene.camX + view.width) / size).floor() + 1; x++) {
@@ -219,14 +239,174 @@ class TlPainter extends CustomPainter {
         ..drawCircle(at, 18, _glow(at, 18, const Color(0x88C9A7FF)))
         ..drawPath(Path()..moveTo(at.dx, at.dy - 8)..lineTo(at.dx + 6, at.dy)..lineTo(at.dx, at.dy + 8)..lineTo(at.dx - 6, at.dy)..close(), Paint()..color = const Color(0xFFE5D4FF));
     }
-    final exit = Offset(level.exit.x, level.exit.y);
-    final open = game.allLit;
-    canvas.drawOval(Rect.fromCenter(center: exit, width: 40, height: 56), Paint()..color = open ? const Color(0xFFBFF6E0) : const Color(0xFF151B22));
-    canvas.drawOval(Rect.fromCenter(center: exit, width: 40, height: 56), Paint()..color = const Color(0xFF8A7F72)..style = PaintingStyle.stroke..strokeWidth = 5);
-    if (open) canvas.drawCircle(exit, 55, _glow(exit, 55, const Color(0x8890FFD0)));
+    if (level.plant case final plant?) _plant(canvas, Offset(plant.x, plant.y));
+  }
+
+  /// Die Bohranlage: Gestell mit drehendem Rad; der Schild verschwindet, wenn niemand mehr wartet.
+  void _plant(Canvas canvas, Offset at) {
+    const r = TlConfig.plantRadius;
+    if (game.plantDestroyed) {
+      canvas.drawOval(Rect.fromCenter(center: at.translate(0, r - 5), width: r * 2.4, height: 10), Paint()..color = const Color(0xFF2B2B2B));
+      for (var i = 0; i < 6; i++) {
+        final k = (scene.clock * 0.7 + i / 6) % 1;
+        canvas.drawCircle(at.translate(sin(i * 2.1) * 16, r - 10 - k * 60), 5 + k * 9, Paint()..color = Color.fromRGBO(60, 60, 60, 0.7 * (1 - k)));
+      }
+      return;
+    }
+    final steel = Paint()..color = const Color(0xFF55606B);
+    canvas
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: at.translate(0, 6), width: r * 2, height: r * 1.4), const Radius.circular(4)), steel)
+      ..drawRect(Rect.fromCenter(center: at.translate(0, -r + 4), width: 10, height: 16), steel)
+      ..save()
+      ..translate(at.dx, at.dy + 4)
+      ..rotate(scene.clock * 3);
+    for (var i = 0; i < 4; i++) {
+      canvas
+        ..drawRect(const Rect.fromLTWH(-2.5, -13, 5, 26), Paint()..color = const Color(0xFFE0A030))
+        ..rotate(pi / 4);
+    }
+    canvas
+      ..restore()
+      ..drawCircle(at.translate(0, 4), 5, Paint()..color = const Color(0xFFD14545))
+      ..drawRect(Rect.fromLTWH(at.dx - r, at.dy - r - 14, r * 2, 4), Paint()..color = const Color(0x88000000))
+      ..drawRect(Rect.fromLTWH(at.dx - r, at.dy - r - 14, r * 2 * max(0, game.plantHp) / TlConfig.plantHits, 4), Paint()..color = const Color(0xFFFF6A4A));
+    if (game.shielded) {
+      canvas.drawCircle(
+        at,
+        r + 10 + sin(scene.clock * 4) * 2,
+        Paint()
+          ..color = const Color(0xCC8FE8FF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    }
+  }
+
+  void _water(Canvas canvas, Size view) {
+    const t = TlConfig.tile;
+    final level = game.level;
+    final water = Paint()..color = const Color(0xBB2E86C1);
+    final crest = Paint()
+      ..color = const Color(0xFFBFE9FF)
+      ..strokeWidth = 2;
+    for (var y = (scene.camY / t).floor() - 1; y <= ((scene.camY + view.height) / t).floor() + 1; y++) {
+      for (var x = (scene.camX / t).floor() - 1; x <= ((scene.camX + view.width) / t).floor() + 1; x++) {
+        if (!level.waterTile(x, y)) continue;
+        canvas.drawRect(Rect.fromLTWH(x * t, y * t, t + 0.5, t + 0.5), water);
+        if (!level.waterTile(x, y - 1) && !level.solidTile(x, y - 1)) {
+          final wave = sin(scene.clock * 3 + x) * 2;
+          canvas.drawLine(Offset(x * t, y * t + wave), Offset((x + 1) * t, y * t - wave), crest);
+        }
+      }
+    }
+  }
+
+  void _people(Canvas canvas) {
+    for (final p in game.people) {
+      if (p.where != TlWhere.waiting) continue;
+      final held = identical(p, game.carried);
+      // Winken, damit man sie sieht.
+      final wave = p.walking || held ? 0.0 : sin(scene.clock * 6 + p.home.x);
+      final skin = Paint()..color = const Color(0xFFFFD2A8);
+      final suit = Paint()
+        ..color = const Color(0xFFE5483B)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      final at = Offset(p.x, p.y);
+      final step = p.walking ? sin(scene.clock * 12) * 3 : 2.5;
+      canvas
+        ..drawCircle(at.translate(0, -6), 3.6, skin)
+        ..drawLine(at.translate(0, -3), at.translate(0, 3), suit)
+        ..drawLine(at.translate(0, -1), at.translate(-5, -3 - wave * 4), suit)
+        ..drawLine(at.translate(0, -1), at.translate(5, -3 + wave * 4), suit);
+      if (!p.swims || held) {
+        canvas
+          ..drawLine(at.translate(0, 3), at.translate(-step, 8), suit)
+          ..drawLine(at.translate(0, 3), at.translate(step, 8), suit);
+      }
+    }
+  }
+
+  void _foes(Canvas canvas) {
+    for (final f in game.foes) {
+      if (!f.alive) continue;
+      final at = Offset(f.x, f.y);
+      final blink = f.warn > 0 && (f.warn * 12).floor().isEven;
+      final eye = Paint()..color = blink ? const Color(0xFFFFFFFF) : const Color(0xFFFF3B30);
+      switch (f.kind) {
+        case TlFoeKind.turret:
+          final angle = atan2(min(0, game.y - f.y), game.x - f.x);
+          canvas
+            ..drawLine(at.translate(0, -4), at.translate(cos(angle) * 18, -4 + sin(angle) * 18), Paint()..color = const Color(0xFF3B3F45)..strokeWidth = 5)
+            ..drawArc(Rect.fromCircle(center: at.translate(0, 8), radius: 14), pi, pi, true, Paint()..color = const Color(0xFF6B7480))
+            ..drawCircle(at.translate(0, 1), 3.5, eye);
+        case TlFoeKind.drone:
+          if (f.warn > 0) {
+            canvas.drawLine(at, Offset(game.x, game.y), Paint()..color = const Color(0x66FF3B30)..strokeWidth = 2);
+          }
+          canvas
+            ..drawCircle(at, f.radius, Paint()..color = const Color(0xFF5B4A78))
+            ..drawCircle(at, 5, eye)
+            ..drawOval(Rect.fromCenter(center: at, width: 38, height: 9), Paint()..color = const Color(0xFFB7A6DA)..style = PaintingStyle.stroke..strokeWidth = 2);
+        case TlFoeKind.bat:
+          final flap = f.awake ? sin(scene.clock * 20 + f.x) * 7 : 3.0;
+          final wing = Paint()..color = const Color(0xFF2E2238);
+          canvas
+            ..drawPath(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx - 15, at.dy - flap)..lineTo(at.dx - 6, at.dy + 4)..close(), wing)
+            ..drawPath(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx + 15, at.dy - flap)..lineTo(at.dx + 6, at.dy + 4)..close(), wing)
+            ..drawCircle(at, 5, wing)
+            ..drawCircle(at.translate(-2, -1), 1.2, eye)
+            ..drawCircle(at.translate(2, -1), 1.2, eye);
+      }
+    }
+  }
+
+  void _shots(Canvas canvas) {
+    final bolt = Paint()
+      ..color = const Color(0xFFFFF27A)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (final s in game.shots) {
+      if (s.bomb) {
+        canvas
+          ..drawCircle(Offset(s.x, s.y), 5.5, Paint()..color = const Color(0xFF222222))
+          ..drawCircle(Offset(s.x, s.y - 6), 2, bolt);
+      } else {
+        canvas.drawLine(Offset(s.x, s.y), Offset(s.x - s.vx.sign * 10, s.y), bolt);
+      }
+    }
+    for (final s in game.enemyShots) {
+      final at = Offset(s.x, s.y);
+      canvas
+        ..drawCircle(at, 9, _glow(at, 9, const Color(0xCCFF5030)))
+        ..drawCircle(at, 3.5, Paint()..color = const Color(0xFFFF2A10));
+    }
+  }
+
+  /// Pfeil am Bildrand zum nächsten Ziel, solange es nicht zu sehen ist.
+  void _arrow(Canvas canvas, Size view, double ox, double oy) {
+    final goal = game.goal;
+    final target = Offset(goal.x - ox, goal.y - oy);
+    if ((Offset.zero & view).deflate(20).contains(target)) return;
+    final centre = Offset(view.width / 2, view.height / 2);
+    final d = target - centre;
+    final k = min((view.width / 2 - 26) / max(1, d.dx.abs()), (view.height / 2 - 26) / max(1, d.dy.abs()));
+    final at = centre + d * k;
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(d.direction)
+      ..drawPath(Path()..moveTo(14, 0)..lineTo(-8, -10)..lineTo(-3, 0)..lineTo(-8, 10)..close(), Paint()..color = const Color(0xFFFFE14D))
+      ..restore();
   }
 
   void _cores(Canvas canvas) {
+    // Rahmen um das, was die Winde jetzt greifen würde.
+    if (game.carried == null && game.phase == TlPhase.flying) {
+      if (game.inReach case final load?) {
+        canvas.drawCircle(Offset(load.x, load.y), 15 + sin(scene.clock * 6) * 2, Paint()..color = const Color(0xFFFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.5);
+      }
+    }
     if (game.carried case final c?) {
       canvas.drawLine(Offset(game.x, game.y + 8), Offset(c.x, c.y), Paint()..color = const Color(0xFFD8CFC0)..strokeWidth = 1.6);
     }
@@ -251,6 +431,8 @@ class TlPainter extends CustomPainter {
       ..save()
       ..translate(game.x, game.y)
       ..rotate(game.tilt * 0.5);
+    // Bordkanone zeigt, wohin geschossen wird.
+    canvas.drawRect(Rect.fromLTWH(game.facing > 0 ? 8 : -20, 2, 12, 4), Paint()..color = const Color(0xFF39424B));
     final arm = Paint()..color = const Color(0xFF7D8A96)..strokeWidth = 3;
     for (final side in const [-1.0, 1.0]) {
       canvas.drawLine(Offset(side * 9, -3), Offset(side * 19, -9), arm);
@@ -305,7 +487,6 @@ class TlPainter extends CustomPainter {
     for (final s in level.secrets) {
       if (!game.secretFound) hole(s.x, s.y, 40, 0.5);
     }
-    hole(level.exit.x, level.exit.y, game.allLit ? 190 : 60, game.allLit ? 1 : 0.4);
     for (final c in game.cores) {
       if (!c.delivered) hole(c.x, c.y, 70, 0.8);
     }
@@ -364,6 +545,11 @@ class TlPainter extends CustomPainter {
     for (var i = 0; i < level.towers.length; i++) {
       dot(level.towers[i].x, level.towers[i].y, game.lit.contains(i) ? const Color(0xFFFFD36B) : const Color(0xFF8A7F72), cell * 0.9);
     }
+    for (final p in game.people) {
+      if (p.where == TlWhere.waiting) dot(p.x, p.y, const Color(0xFFFF5A4A), cell * 0.8);
+    }
+    if (level.plant case final plant? when !game.plantDestroyed) dot(plant.x, plant.y, const Color(0xFFE0A030), cell * 1.2);
+    dot(level.start.x, level.start.y, const Color(0xFF7FE0FF), cell);
     dot(game.x, game.y, const Color(0xFFFFFFFF), cell * 0.8);
   }
 }

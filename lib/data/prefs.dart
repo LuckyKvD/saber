@@ -421,6 +421,7 @@ class Stows {
   final tlPadSize = PlainStow('tlPadSize', 1.0, volatile: !_isOnMainIsolate);
   final tlPadAlpha = PlainStow('tlPadAlpha', 0.6, volatile: !_isOnMainIsolate);
   final tlShake = PlainStow('tlShake', true, volatile: !_isOnMainIsolate);
+  final tlSound = PlainStow('tlSound', true, volatile: !_isOnMainIsolate);
 
   /// Stufe des Computergegners bei Schach und Dame (1 leicht, 2 mittel, 3 schwer).
   final duelLevel = PlainStow('duelLevel', 2, volatile: !_isOnMainIsolate);

@@ -54,4 +54,43 @@ abstract final class TlConfig {
   static const towerReach = 46.0;
 
   static const respawnAfter = 1.8;
+  static const lives = 3;
+
+  // Waffen: Bordkanone in Blickrichtung, Bomben fallen.
+  static const shotSpeed = 430.0;
+  static const shotLife = 0.8;
+  static const shotPause = 0.18;
+  static const shotEnergy = 0.25;
+  static const bombPause = 0.7;
+  static const bombEnergy = 1.0;
+  static const bombGravity = 320.0;
+  static const bombRadius = 48.0;
+  static const bombDamage = 3;
+
+  // Gegner: Reichweite, Vorwarnzeit und Pause in Sekunden, Schussgeschwindigkeit, Schaden an der Hülle.
+  static const turretRange = 270.0;
+  static const droneRange = 210.0;
+  static const warn = 0.7;
+  static const turretPause = 2.4;
+  static const dronePause = 2.8;
+  static const droneSpeed = 45.0;
+  static const enemyShotSpeed = 150.0;
+  static const enemyDamage = 10.0;
+  static const batWake = 170.0;
+  static const batSpeed = 85.0;
+  static const batDamage = 8.0;
+
+  /// Schaden je Sekunde im Wasser.
+  static const waterDamage = 5.0;
+
+  // Retten.
+  static const personHeight = 16.0;
+  static const personSpeed = 45.0;
+  static const landReach = 80.0;
+  static const boardAt = 18.0;
+
+  // Bohranlage und Flucht.
+  static const plantRadius = 22.0;
+  static const plantHits = 14;
+  static const escapeSeconds = 60.0;
 }

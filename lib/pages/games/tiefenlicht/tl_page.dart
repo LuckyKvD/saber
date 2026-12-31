@@ -47,6 +47,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   Offset? _touchFrom;
   var _touch = Offset.zero;
   var _touchReel = 0.0;
+  var _touchFire = false, _touchBomb = false;
+
+  /// Kurze Meldung oben, mit der Spielzeit, bis zu der sie steht.
+  String? _toast;
+  var _toastUntil = 0.0;
+
+  static const _sounds = {'shoot': ('tl_shot', 0.35), 'drop': ('tl_bomb', 0.6), 'bomb': ('tl_bang', 0.9), 'kill': ('tl_bang', 0.6), 'destroyed': ('tl_bang', 1.0), 'crash': ('tl_bang', 1.0), 'hurt': ('tl_hurt', 0.9), 'hit': ('tl_hurt', 0.8), 'enemyshot': ('tl_shot', 0.2), 'rescue': ('tl_rescue', 0.8), 'delivered': ('tl_rescue', 1.0), 'won': ('tl_rescue', 1.0)};
+  static const _game2 = MethodChannel('de.luckykvd.feder/gamesound');
 
   @override
   void initState() {
@@ -58,6 +66,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _ticker = createTicker(_onTick)..start();
     _padCheck = Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_checkPad()));
     unawaited(_load());
+    for (final (name, _) in _sounds.values) {
+      unawaited(_send(_game2, 'play', {'name': name, 'volume': 0.0}));
+    }
   }
 
   Future<void> _load() async {
@@ -139,12 +150,13 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     return null;
   }
 
-  bool get _menu => !_started || _paused || _game?.phase == TlPhase.won;
+  bool get _ended => _game?.phase == TlPhase.won || _game?.phase == TlPhase.over;
+  bool get _menu => !_started || _paused || _ended;
 
   List<(String, String, VoidCallback)> get _entries => [
     if (!_started) ('start', 'Losfliegen', () => setState(() => _started = true)),
     if (_paused) ('resume', 'Weiter', _resume),
-    if (_paused || _game?.phase == TlPhase.won) ('restart', 'Neu anfangen', _restart),
+    if (_paused || _ended) ('restart', 'Neu anfangen', _restart),
     ('settings', 'Einstellungen', () => unawaited(_settings())),
     ('leave', 'Verlassen', () => unawaited(Navigator.of(context).maybePop())),
   ];
@@ -179,7 +191,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     }
     if (start) _pause();
     if (k == LogicalKeyboardKey.gameButtonB || k == LogicalKeyboardKey.space) _game?.winch();
-    if (k == LogicalKeyboardKey.gameButtonX || k == LogicalKeyboardKey.keyL) _game?.toggleLight();
+    if (k == LogicalKeyboardKey.keyL) _game?.toggleLight();
     if (k == LogicalKeyboardKey.gameButtonY || k == LogicalKeyboardKey.keyM) setState(() => _map = !_map);
     return KeyEventResult.handled;
   }
@@ -201,6 +213,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     x += _axes[6] + (held(LogicalKeyboardKey.arrowRight) ? 1 : 0) - (held(LogicalKeyboardKey.arrowLeft) ? 1 : 0) + _touch.dx;
     y += _axes[7] + (held(LogicalKeyboardKey.arrowDown) ? 1 : 0) - (held(LogicalKeyboardKey.arrowUp) ? 1 : 0) + _touch.dy;
     _input
+      ..fire = _touchFire || held(LogicalKeyboardKey.gameButtonA) || held(LogicalKeyboardKey.keyF)
+      ..bomb = _touchBomb || held(LogicalKeyboardKey.gameButtonX) || held(LogicalKeyboardKey.keyG)
       ..x = x.clamp(-1, 1)
       ..y = y.clamp(-1, 1)
       ..aimX = ax
@@ -220,17 +234,37 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         game.step(_input);
         _acc -= TlConfig.step;
       }
-      for (final e in game.takeEvents()) {
+      for (final blast in game.blasts) {
+        scene.burst(blast.x, blast.y, const Color(0xFFFFA52F), 26, 190);
+      }
+      game.blasts.clear();
+      final events = game.takeEvents();
+      // Je Bild zählt ein Ereignis nur einmal.
+      for (final e in events.toSet()) {
         unawaited(TlRumble.play(e));
+        if (_sounds[e] case (final name, final volume) when stows.tlSound.value) unawaited(_send(_game2, 'play', {'name': name, 'volume': volume}));
+        final note = switch (e) {
+          'nothing' => 'Nichts in Reichweite – näher heran, bis ein weißer Ring erscheint',
+          'shield' => 'Die Anlage ist geschützt: erst alle Verschütteten an Bord nehmen',
+          'rescue' => 'An Bord!',
+          'delivered' => 'In Sicherheit',
+          'destroyed' => 'Anlage zerstört – zurück zur Basis!',
+          _ => null,
+        };
+        if (note != null) {
+          _toast = note;
+          _toastUntil = game.time + 3;
+        }
         switch (e) {
           case 'wall':
             scene.burst(game.x, game.y, const Color(0xFFB9A48C), 6, 90);
           case 'hit':
             scene.burst(game.x, game.y, const Color(0xFFB9A48C), 16, 160);
             scene.shake = 0.6;
-          case 'crash':
-            scene.burst(game.x, game.y, const Color(0xFFFFB347), 50, 220);
+          case 'crash' || 'destroyed':
             scene.shake = 1;
+          case 'bomb' || 'hurt':
+            scene.shake = 0.4;
           case 'lantern':
             scene.burst(game.x, game.y, const Color(0xFFFFE08A), 40, 140);
           case 'broken':
@@ -280,6 +314,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                     ),
                   ),
                   toggle('tl-device-rumble', 'Ohne Controller das Gerät vibrieren lassen', stows.tlDeviceRumble.value, (v) => stows.tlDeviceRumble.value = v),
+                  ListTile(title: const Text('Rüttler testen'), trailing: const Icon(Icons.vibration), onTap: () => unawaited(TlRumble.play('crash'))),
+                  toggle('tl-sound', 'Geräusche', stows.tlSound.value, (v) => stows.tlSound.value = v),
                   toggle('tl-shake', 'Bildschirmwackeln', stows.tlShake.value, (v) => stows.tlShake.value = v),
                   toggle('tl-swap', 'Linken und rechten Stick tauschen', stows.tlSwapSticks.value, (v) => stows.tlSwapSticks.value = v),
                   slider('Totzone der Sticks', stows.tlDeadZone.value, 0.05, 0.4, (v) => stows.tlDeadZone.value = v),
@@ -346,29 +382,51 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         SizedBox(width: 90, child: LinearProgressIndicator(value: value / 100, color: color, backgroundColor: Colors.white24, minHeight: 7)),
       ],
     );
+    final status = game.plantDestroyed ? 'Flucht: ${game.escape.ceil()} s' : (game.shielded ? 'Anlage geschützt' : 'Anlage angreifbar!');
     final hint = switch (game) {
-      _ when game.phase == TlPhase.crashed => 'Absturz – zurück zur letzten Laterne',
-      _ when game.allLit && game.phase == TlPhase.flying => 'Alle Laternen brennen. Zum Ausgang!',
-      _ when game.time < 8 && !_menu => 'Stick: fliegen',
-      _ when game.carried == null && game.lit.isEmpty && game.cores.any((c) => !c.delivered && (c.x - game.x).abs() + (c.y - game.y).abs() < 130) => _padUsed ? 'B: Glutkern greifen' : 'Greifen-Knopf: Glutkern aufnehmen',
-      _ when game.carried != null && game.lit.isEmpty => 'Trag ihn zu einem Laternenturm',
+      _ when game.phase == TlPhase.crashed => 'Absturz',
+      _ when game.time < _toastUntil => _toast,
+      _ when game.time < 6 && !_menu => _padUsed ? 'A: Kanone · X: Bombe · B: Winde · Y: Karte' : 'Links fliegen, rechts schießen',
+      _ when game.carried is TlPerson => 'Seil ganz einholen, dann steigt die Person ein',
       _ => null,
     };
     return Column(
       children: [
-        Row(
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [bar(Icons.shield_outlined, game.hull, const Color(0xFF7FD6A0)), const SizedBox(height: 4), bar(Icons.bolt, game.energy, const Color(0xFFFFD36B))],
+        DecoratedBox(
+          decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [bar(Icons.shield_outlined, game.hull, const Color(0xFF7FD6A0)), const SizedBox(height: 4), bar(Icons.bolt, game.energy, const Color(0xFFFFD36B))],
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Gerettet ${game.saved}/${game.people.length} · an Bord ${game.aboard} · Leben ${game.lives}\n$status',
+                    key: const Key('tl-progress'),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ),
+                if (!_menu) IconButton(key: const Key('tl-map'), color: Colors.white, icon: const Icon(Icons.map_outlined), onPressed: () => setState(() => _map = !_map)),
+                if (!_menu) IconButton(key: const Key('tl-pause'), color: Colors.white, icon: const Icon(Icons.pause), onPressed: _pause),
+              ],
             ),
-            const Spacer(),
-            Text('${game.level.name} · ${game.lit.length}/${game.level.towers.length} Laternen', key: const Key('tl-progress'), style: const TextStyle(color: Colors.white70)),
-            if (!_menu) IconButton(key: const Key('tl-map'), color: Colors.white70, icon: const Icon(Icons.map_outlined), onPressed: () => setState(() => _map = !_map)),
-            if (!_menu) IconButton(key: const Key('tl-pause'), color: Colors.white70, icon: const Icon(Icons.pause), onPressed: _pause),
-          ],
+          ),
         ),
-        if (hint != null) Text(hint, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                child: Text(hint, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -377,16 +435,16 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   Widget _touchLayer(Size size) {
     final left = stows.tlLeftHanded.value;
     final s = stows.tlPadSize.value;
-    Widget button(String key, IconData icon, {VoidCallback? tap, double? reel}) => Padding(
+    Widget button(String key, IconData icon, {VoidCallback? tap, ValueChanged<bool>? hold}) => Padding(
       padding: const EdgeInsets.all(5),
       child: Listener(
         key: Key('tl-$key'),
         onPointerDown: (_) {
           tap?.call();
-          if (reel != null) _touchReel = reel;
+          hold?.call(true);
         },
-        onPointerUp: (_) => _touchReel = 0,
-        onPointerCancel: (_) => _touchReel = 0,
+        onPointerUp: (_) => hold?.call(false),
+        onPointerCancel: (_) => hold?.call(false),
         child: CircleAvatar(radius: 28 * s, backgroundColor: Colors.white24, child: Icon(icon, color: Colors.white, size: 26 * s)),
       ),
     );
@@ -443,8 +501,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                 opacity: stows.tlPadAlpha.value,
                 child: Column(
                   children: [
-                    Row(children: [button('reel-in', Icons.keyboard_arrow_up, reel: -1), button('light', Icons.flashlight_on_outlined, tap: _game!.toggleLight)]),
-                    Row(children: [button('reel-out', Icons.keyboard_arrow_down, reel: 1), button('winch', Icons.anchor, tap: _game!.winch)]),
+                    Row(children: [button('reel-in', Icons.keyboard_arrow_up, hold: (on) => _touchReel = on ? -1 : 0), button('bomb', Icons.brightness_7, hold: (on) => _touchBomb = on), if (_game!.level.dark) button('light', Icons.flashlight_on_outlined, tap: _game!.toggleLight)]),
+                    Row(children: [button('reel-out', Icons.keyboard_arrow_down, hold: (on) => _touchReel = on ? 1 : 0), button('winch', Icons.anchor, tap: _game!.winch), button('fire', Icons.local_fire_department, hold: (on) => _touchFire = on)]),
                   ],
                 ),
               ),
@@ -462,6 +520,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
 
   Widget _menuCard(TlGame game) {
     final won = game.phase == TlPhase.won;
+    final over = game.phase == TlPhase.over;
     final minutes = game.time ~/ 60, seconds = (game.time % 60).round().toString().padLeft(2, '0');
     return Center(
       child: Card(
@@ -472,11 +531,16 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(won ? 'Das Licht ist zurück' : (_paused ? 'Pause' : 'Tiefenlicht'), style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 24, fontWeight: FontWeight.w800)),
+                Text(won ? 'Alle gerettet!' : (over ? 'Game Over' : (_paused ? 'Pause' : 'Tiefenlicht')), style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 24, fontWeight: FontWeight.w800)),
                 if (_pauseReason != null && _paused) Text(_pauseReason!, style: const TextStyle(color: Colors.white70)),
-                if (won)
+                if (won || over)
                   Text('${game.score} Punkte · $minutes:$seconds Minuten${game.secretFound ? ' · Geheimraum gefunden' : ''}', key: const Key('tl-result'), style: const TextStyle(color: Colors.white)),
-                if (!_started) const Text('Bring drei Glutkerne zu den Laternentürmen.', style: TextStyle(color: Colors.white70)),
+                if (!_started)
+                  const Text(
+                    'Rette alle Verschütteten, spreng die Bohranlage in der Tiefe und flieh zur Basis.\nLanden oder Winde – im Wasser hilft nur die Winde.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70),
+                  ),
                 const SizedBox(height: 12),
                 for (final (i, e) in _entries.indexed)
                   Padding(
