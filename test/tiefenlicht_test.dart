@@ -243,7 +243,7 @@ void main() {
   });
 
   test('Tropfstein fällt und trifft, Wind trägt, Tore schließen im Takt', () {
-    final g = TlGame(map(['#' * 20, '#..S.....T.........#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 8}.....^..G..#', '#${'.' * 18}#', '#' * 20]));
+    final g = TlGame(map(['#' * 20, '#..S.....T.........#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 7}.....^..G..#', '#${'.' * 18}#', '#' * 20]));
     final drip = g.drips.single;
     g
       ..x = drip.x
