@@ -44,18 +44,28 @@ void main() {
     expect(lines.join('\n'), contains('Freie Zeitfenster diese Woche'));
   });
 
-  test('Nach fünf Tagen mit erreichtem Schrittziel gibt es einen Ruhetag', () async {
-    final now = DateTime(2030, 1, 7, 9);
-    Future<void> steps(int day, int v) => repo.set(MoveHealth.key(moveDateKey(DateTime(2030, 1, day)), 'steps', 'aaaa', 'uhr'), v);
-    for (var d = 3; d <= 6; d++) {
-      await steps(d, 11000);
+  test('Der Ruhetag richtet sich nach den Vitalwerten', () async {
+    final now = DateTime(2030, 3, 1, 9);
+    Future<void> put(String type, int ago, int v) => repo.set(MoveHealth.key(moveDateKey(DateTime(2030, 3, 1 - ago)), type, 'aaaa', 'uhr'), v);
+    expect(recoveryStatus(repo.state, now), contains('zu wenig Vitalwerte'));
+    for (var i = 1; i <= 20; i++) {
+      await put('rhr', i, 55);
+      await put('sleep', i, 420);
+      await put('steps', i, 11000);
     }
+    // Viele aktive Tage allein genügen nicht.
+    await put('rhr', 0, 55);
+    await put('sleep', 0, 420);
     expect(restHint(repo.state, now), isNull);
-    await steps(2, 11000);
-    expect(activeStreak(repo.state, now), 5);
-    expect(restHint(repo.state, now), contains('5 Tage'));
-    await steps(6, 2000);
+    expect(recoveryStatus(repo.state, now), contains('kein Ruhetag'));
+    // Ein leichtes Zeichen nach aktiven Tagen.
+    await put('rhr', 0, 60);
+    expect(restHint(repo.state, now), contains('Ruhepuls höher'));
+    await put('steps', 1, 100);
     expect(restHint(repo.state, now), isNull);
+    // Zwei Zeichen auch ohne aktive Tage.
+    await put('sleep', 0, 360);
+    expect(restHint(repo.state, now), allOf(contains('Ruhepuls'), contains('Schlaf')));
   });
 
   test('Hinweise gehen in die KI-Zeilen ein und lassen sich vergessen', () async {
@@ -63,7 +73,7 @@ void main() {
     await addHealthWish(repo, 'lieber Radfahren', now);
     expect(restAndWishLines(repo.state, now).join(), contains('lieber Radfahren'));
     await removeHealthWish(repo, healthWishes(repo.state).single.id);
-    expect(restAndWishLines(repo.state, now), isEmpty);
+    expect(restAndWishLines(repo.state, now).join(), isNot(contains('Radfahren')));
   });
 
   testWidgets('Karte zeigt Schalter und Rückblick', (t) async {

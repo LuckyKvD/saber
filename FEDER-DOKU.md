@@ -2948,3 +2948,7 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Paketstände in `feder.lock` festgeschrieben.
 - Browser als schwebendes Fenster (Dock, obere Reihe): eigener, leerer Stand; bleibt beim Verkleinern erhalten.
 - Fenster „KI“ (Dock, obere Reihe): kurze Fragen an den gewählten Anbieter, Antwort markierbar und kopierbar, nichts wird gespeichert.
+
+## 2.19.0
+
+- Ruhetag: richtet sich nach den Vitalwerten aus Health Connect (Ruhepuls bzw. Puls im Schlaf, Herzfrequenzvariabilität, Schlaf, Atemfrequenz, Temperatur) gegen den eigenen Schnitt der vier Wochen davor. Ein deutliches oder zwei auffällige Zeichen; ein einzelnes nur nach drei aktiven Tagen. Ohne 14 Vergleichstage sagt die Karte, dass Werte fehlen.

@@ -14,7 +14,7 @@ const coachAskSystem =
     '${HealthFindings.plainLanguage}'
     'Du bist ein herzlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst die erfassten Angaben, den letzten Vorschlag und eine Rückfrage oder einen Hinweis. '
     'Antworte auf Deutsch, höchstens 200 Wörter: erst die Antwort, dann unter „Angepasster Vorschlag“ höchstens drei konkrete Schritte, die den Hinweis einarbeiten. '
-    'Plane Ruhe mit ein und schlage bei vielen aktiven Tagen ausdrücklich einen Ruhetag vor. Stelle keine Diagnose, ändere keine Medikamente, erfinde nichts; '
+    'Urteile selbst aus den Erholungswerten, den aktiven Tagen und dem Befinden, ob ein Ruhetag sinnvoll ist, und sage woran du das festmachst. Stelle keine Diagnose, ändere keine Medikamente, erfinde nichts; '
     'bei Schmerzen oder auffälligen Beschwerden rate zum Arzt.';
 
 /// Coach oben unter „Gesundheit“: Ruhetag, letzter Vorschlag, Rückfragen und gemerkte Hinweise.
@@ -80,7 +80,10 @@ class _CoachCardState extends State<CoachCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Dein Coach', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            if (rest != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('🛌 $rest', key: const Key('health-rest'))),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: rest != null ? Text('🛌 $rest', key: const Key('health-rest')) : Text(recoveryStatus(widget.repo.state, widget.sources.now()), key: const Key('health-recovery')),
+            ),
             const SizedBox(height: 8),
             if (AiClient.configured)
               Wrap(

@@ -8,7 +8,7 @@ enum MoveGroup {
   walks('Spaziergänge, Sport und Strecke', ['walks', 'sport']),
   sleep('Schlaf', ['sleep', 'phases']),
   body('Gewicht und Körperwerte', ['weight', 'fat', 'lean', 'bone', 'water', 'bmr']),
-  vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'spo2', 'temp', 'rhr', 'hrv', 'vo2', 'resp']);
+  vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'npulse', 'spo2', 'temp', 'rhr', 'hrv', 'vo2', 'resp']);
 
   const MoveGroup(this.label, this.types);
   final String label;

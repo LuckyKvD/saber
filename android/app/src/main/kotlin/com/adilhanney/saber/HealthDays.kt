@@ -258,6 +258,21 @@ object HealthDays {
             }
         }
 
+        // Puls im Schlaf: Mittel während des längsten Schlafs je Tag, als Ersatz für einen fehlenden Ruhepuls.
+        if (may("READ_HEART_RATE") && may("READ_SLEEP")) part {
+            val nights = all(c, SleepSessionRecord::class, from.minus(Duration.ofHours(18)), now)
+                .filter { !out.day(it.endTime).isBefore(first) && Duration.between(it.startTime, it.endTime).toMinutes() >= 180 }
+                .groupBy { out.day(it.endTime) }
+                .mapValues { (_, list) -> list.maxBy { Duration.between(it.startTime, it.endTime) } }
+            for ((day, night) in nights) {
+                val recs = all(c, HeartRateRecord::class, night.startTime, night.endTime)
+                for ((pkg, items) in recs.groupBy { it.metadata.dataOrigin.packageName }) {
+                    val bpm = items.flatMap { r -> r.samples.filter { it.time >= night.startTime && it.time <= night.endTime }.map { it.beatsPerMinute } }
+                    if (bpm.size >= 10) out.add(day, "npulse", pkg, Math.round(bpm.average()).toInt())
+                }
+            }
+        }
+
         val labels = out.rows.map { it["a"] as String }.toSet().associateWith { pkg ->
             try {
                 val pm = app.packageManager
