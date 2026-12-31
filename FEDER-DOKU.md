@@ -2978,3 +2978,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Tiefenlicht: Die Kanone schießt in Neigungsrichtung. Kanone und Bomben haben begrenzte Munition; aufgefüllt wird an der Basis, an Depots und durch Kapseln. Ohne Bomben rückt nach acht Sekunden eine nach. Feuer reagiert auch, wenn das Gerät A als Bestätigen-Taste meldet.
 - Pyrojet: Power-Ups sind bei jedem Flug neu verteilt.
 - Favoriten: Auf dem Telefon steht „Alle Apps“ vorn.
+- Dock unten: Ist die erste Seite voll, zeigt Wischen nach links eine zweite Reihe für weitere Apps (auf allen Geräten, zwei Punkte zeigen die Seite).

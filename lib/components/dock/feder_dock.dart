@@ -110,6 +110,9 @@ abstract class FederDock {
 
   static var _quiet = 0;
 
+  /// Seite der unteren Reihe: 0 wie gewohnt, 1 die weiteren Apps (seitlich wischen).
+  static final page = ValueNotifier<int>(0);
+
   /// Video, Spiel oder Vorführung läuft: Das Dock tritt zurück, die Ecke bleibt.
   static bool get suppressed => _quiet > 0 || DynamicMaterialApp.isFullscreen;
 
@@ -203,6 +206,7 @@ abstract class FederDock {
     _entry?.dispose();
     _entry = null;
     _open.value = false;
+    page.value = 0;
   }
 
   // ------------------------------------------------------------- Aktionen
@@ -414,6 +418,7 @@ Widget _mailCount(PipKind k, Widget child) => k != PipKind.mail
 Listenable _dockState() => Listenable.merge([
   FederDock._open,
   FederDock._tick,
+  FederDock.page,
   stows.dockBottom,
   stows.dockY,
   stows.dockPinDash,
@@ -761,7 +766,13 @@ class DockBar extends StatelessWidget {
     final lower = apps.take(slots.lower).toList();
     final upper = apps.skip(lower.length).take(windows ? slots.upper : 0).toList();
     final total = slots.lower + (windows ? slots.upper : 0);
-    final add = apps.length < total ? _addApp(context, total) : null;
+    final perRow = DockApps.free(media.size.width, FederDock.cell, fixed: 0);
+    // Zweite Seite für weitere Apps, sobald die erste voll ist: eine ganze Reihe mehr, ohne enger zu werden.
+    final max = total + perRow;
+    final paged = apps.length >= total && perRow > 0;
+    final more = paged ? apps.skip(total).take(perRow).toList() : const <LauncherApp>[];
+    final second = paged && FederDock.page.value == 1;
+    final add = apps.length < total ? _addApp(context, max) : null;
     final addBelow = lower.length < slots.lower;
     // Große Geräte haben die Fenster-Knöpfe fest im Dock, das Plus/X entfällt dort.
     final arranged = _arrange(
@@ -770,7 +781,7 @@ class DockBar extends StatelessWidget {
       upper: upper.length,
       windows: windows,
       plus: !FederDock.largeScreen(media.size),
-      perRow: DockApps.free(media.size.width, FederDock.cell, fixed: 0),
+      perRow: perRow,
     );
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
@@ -788,7 +799,16 @@ class DockBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (windows) row([...arranged.top, if (add != null && !addBelow) add]),
-          row([...arranged.bottom, if (add != null && addBelow) add]),
+          if (paged)
+            _pages(
+              context,
+              second
+                  ? row([for (final a in more) _moreApp(context, a), if (more.length < perRow) _addApp(context, max)])
+                  : row([...arranged.bottom, if (add != null && addBelow) add]),
+              second ? 1 : 0,
+            )
+          else
+            row([...arranged.bottom, if (add != null && addBelow) add]),
         ],
       ),
     );
@@ -797,6 +817,55 @@ class DockBar extends StatelessWidget {
       child: docked ? panel : Center(heightFactor: 1, child: panel),
     );
   }
+
+  /// Die untere Reihe mit Wischen zwischen den Seiten; zwei Punkte zeigen, wo man ist.
+  Widget _pages(BuildContext context, Widget child, int at) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return GestureDetector(
+      key: const Key('dock-pages'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -80) FederDock.page.value = 1;
+        if (v > 80) FederDock.page.value = 0;
+      },
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          SizedBox(width: double.infinity, child: child),
+          IgnorePointer(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 2; i++)
+                  Container(
+                    key: Key('dock-dot-$i'),
+                    width: 4,
+                    height: 4,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: ink.withValues(alpha: i == at ? 0.8 : 0.25)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Ein App-Platz auf der zweiten Seite: umordnen per Ziehen, herausnehmen per langem Druck.
+  Widget _moreApp(BuildContext context, LauncherApp a) => SizedBox(
+    key: ValueKey('dock-slot2-${a.key}'),
+    width: FederDock.cell,
+    height: FederDock.cell,
+    child: DragReorder(
+      group: 'dock2',
+      id: a.key,
+      onStill: () => unawaited(_remove(FederDock._ctx ?? context, a)),
+      onMove: (from, to) => DockApps.save(moveId(DockApps.keys, from, to)),
+      child: _app(context, a),
+    ),
+  );
 
   Widget _sidePanel(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -826,6 +895,7 @@ class DockBar extends StatelessWidget {
     onTap: () async {
       final messenger = ScaffoldMessenger.maybeOf(FederDock._ctx ?? context);
       if (!FederDock.pinned) FederDock._open.value = false;
+      FederDock.page.value = 0;
       final error = await LauncherApi.launch(a);
       if (error != null) messenger?.showSnackBar(SnackBar(content: Text(error)));
     },

@@ -59,6 +59,7 @@ void main() {
     stows.dockBubbleGroup.value = false;
     stows.dockLeft.value = false;
     stows.dockApps.value = '';
+    FederDock.page.value = 0;
     stows.dockPhoneWindows.value = false;
     stows.dockWindowOrder.value = '';
     stows.dockWindowsOff.value = '';
@@ -244,6 +245,27 @@ void main() {
     expect(tester.getCenter(find.byKey(Key('dock-app-${apps.last.key}'))).dy, moreOrLessEquals(upper));
     // Am App-Symbol und als Summe am Favoriten-Knopf.
     expect(find.text('3'), findsNWidgets(2));
+  });
+
+  testWidgets('Handy: ist die erste Seite voll, holt Wischen die weiteren Apps', (tester) async {
+    screen(tester, const Size(412, 900));
+    stows.dockBottom.value = true;
+    await pumpApp(tester, const Size(412, 900));
+    final apps = [for (var i = 0; i < 6; i++) LauncherApp(package: 'a.b$i', cls: 'Main', label: 'App $i', profile: 0, work: false)];
+    LauncherApi.apps.value = apps;
+    stows.dockApps.value = jsonEncode([for (final a in apps) a.key]);
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    final last = find.byKey(Key('dock-app-${apps.last.key}'));
+    expect(last, findsNothing);
+    await tester.fling(find.byKey(const Key('dock-pages')), const Offset(-200, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(last, findsOneWidget);
+    expect(find.byKey(const Key('dock-camera')), findsNothing);
+    await tester.fling(find.byKey(const Key('dock-pages')), const Offset(200, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dock-camera')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Dock unten: auch Nadel und Fenster-Knöpfe lassen sich zwischen den Reihen ziehen', (tester) async {
