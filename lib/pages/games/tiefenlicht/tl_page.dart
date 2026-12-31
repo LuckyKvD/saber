@@ -178,6 +178,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final k = event.logicalKey;
+    // Lautstärke und Medientasten bleiben beim System.
+    if (k.keyLabel.startsWith('Audio') || k.keyLabel.startsWith('Media')) return KeyEventResult.ignored;
     if (event is KeyUpEvent) {
       _keys.remove(k);
       return KeyEventResult.handled;

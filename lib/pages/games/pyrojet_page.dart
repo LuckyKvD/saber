@@ -531,6 +531,8 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
 
   KeyEventResult _onKey(FocusNode n, KeyEvent e) {
     final k = e.logicalKey;
+    // Lautstärke und Medientasten bleiben beim System.
+    if (k.keyLabel.startsWith('Audio') || k.keyLabel.startsWith('Media')) return KeyEventResult.ignored;
     if (e is KeyDownEvent) {
       _keys.add(k);
       if (_g.phase == PyPhase.won) {
