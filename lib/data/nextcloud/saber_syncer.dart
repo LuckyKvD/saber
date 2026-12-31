@@ -418,9 +418,9 @@ class const SaberSyncInterface()
   static const transferTimeout = Duration(minutes: 2);
   static const mediaTransferTimeout = Duration(minutes: 15);
 
-  /// Videos und Sprachnotizen sind groß: längere Zeitgrenze.
+  /// Videos, Sprachnotizen und Spielmusik sind groß: längere Zeitgrenze.
   static Duration _timeoutFor(String relativePath) =>
-      LocalCrypto.isMediaPath(relativePath) ? mediaTransferTimeout : transferTimeout;
+      LocalCrypto.isMediaPath(relativePath) || relativePath.startsWith('/_Musik/') ? mediaTransferTimeout : transferTimeout;
   static const listTimeout = Duration(seconds: 60);
   static const statTimeout = Duration(seconds: 30);
 
