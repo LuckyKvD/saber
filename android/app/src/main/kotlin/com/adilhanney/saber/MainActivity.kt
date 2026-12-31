@@ -263,10 +263,16 @@ class MainActivity: FlutterFragmentActivity() {
     private var stickChannel: MethodChannel? = null
     private var stickCapture = false
 
+    // Solange ein Spiel läuft, dürfen Controller-Knöpfe nicht zu „Zurück“ oder „Klick“ umgedeutet werden.
+    private var padKeys = false
+
     private fun registerStickChannel(engine: FlutterEngine) {
         stickChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/stick").also {
             it.setMethodCallHandler { call, result ->
-                if (call.method == "capture") {
+                if (call.method == "keys") {
+                    padKeys = call.argument<Boolean>("on") ?: false
+                    result.success(true)
+                } else if (call.method == "capture") {
                     stickCapture = call.argument<Boolean>("on") ?: false
                     result.success(true)
                 } else {
@@ -275,6 +281,17 @@ class MainActivity: FlutterFragmentActivity() {
             }
         }
     }
+
+    override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(ev)
+        return handled || padKeys && android.view.KeyEvent.isGamepadButton(ev.keyCode)
+    }
+
+    override fun onKeyDown(keyCode: Int, ev: android.view.KeyEvent): Boolean =
+        if (padKeys && android.view.KeyEvent.isGamepadButton(keyCode)) true else super.onKeyDown(keyCode, ev)
+
+    override fun onKeyUp(keyCode: Int, ev: android.view.KeyEvent): Boolean =
+        if (padKeys && android.view.KeyEvent.isGamepadButton(keyCode)) true else super.onKeyUp(keyCode, ev)
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         if (stickCapture && ev.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && ev.action == android.view.MotionEvent.ACTION_MOVE) {

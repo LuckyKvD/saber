@@ -20,16 +20,18 @@ class TlPerson {
 
 enum TlFoeKind { turret, tank, drone, bat, mine, ghost }
 
-/// Schwierigkeit: Leben, Schaden durch Gegner, Pausen der Gegner, Abstand der Geisterhubschrauber.
+/// Schwierigkeit: Leben, Schaden durch Gegner, Pausen der Gegner, Geisterhubschrauber, Power-Ups
+/// (Chance je Abschuss, Abstand der freien Kapseln), Gegnerzahl und Stärke des Endgegners.
 enum TlDifficulty {
-  easy('Leicht', 7, 0.6, 1.4, 35),
-  normal('Normal', 5, 1.0, 1.0, 24),
-  hard('Schwer', 3, 1.4, 0.7, 14);
+  easy('Leicht', 7, 0.6, 1.4, 35, 0.45, 22, 26, 1),
+  normal('Normal', 5, 1.0, 1.0, 24, 0.3, 35, 36, 1),
+  hard('Schwer', 3, 1.4, 0.7, 14, 0.18, 60, 56, 2);
 
-  const TlDifficulty(this.label, this.lives, this.damage, this.pause, this.ghostEvery);
+  const TlDifficulty(this.label, this.lives, this.damage, this.pause, this.ghostEvery, this.dropChance, this.powerEvery, this.bossHits, this.maxGhosts);
   final String label;
   final int lives;
-  final double damage, pause, ghostEvery;
+  final double damage, pause, ghostEvery, dropChance, powerEvery;
+  final int bossHits, maxGhosts;
 }
 
 enum TlPowerKind {
@@ -91,9 +93,13 @@ enum TlPhase { flying, crashed, won, over }
 
 /// Der Spielkern ohne Oberfläche.
 class TlGame {
-  TlGame(this.level, {this.difficulty = TlDifficulty.normal, this.round = 0}) {
+  TlGame(this.level, {this.difficulty = TlDifficulty.normal, this.round = 0, int? seed}) : _random = Random(seed) {
     reset();
   }
+
+  final Random _random;
+  double _powerWait = 0;
+  bool get _hard => difficulty == TlDifficulty.hard;
 
   /// Nach dem Sieg weitergespielt: jede Runde schneller und mehr Gegner.
   final int round;
@@ -109,7 +115,7 @@ class TlGame {
   bool usedCannon = false, lostLife = false, lastDrop = false;
   int ghostKills = 0;
 
-  int get plantMax => level.boss ? TlConfig.bossHits : TlConfig.plantHits;
+  int get plantMax => level.boss ? difficulty.bossHits : TlConfig.plantHits;
   double get plantSize => level.boss ? TlConfig.bossRadius : TlConfig.plantRadius;
 
   /// Tore kurz vor dem Schließen.
@@ -197,6 +203,7 @@ class TlGame {
     powers.clear();
     spread = shield = 0;
     _ghostWait = _ghostEvery;
+    _powerWait = difficulty.powerEvery * (0.5 + _random.nextDouble());
     phase = TlPhase.flying;
     facing = 1;
     kills = 0;
@@ -217,11 +224,28 @@ class TlGame {
         for (final p in level.turrets) TlFoe(TlFoeKind.turret, p.x, p.y),
         for (final p in level.tanks) TlFoe(TlFoeKind.tank, p.x, p.y),
         for (final p in level.drones) TlFoe(TlFoeKind.drone, p.x, p.y),
-        for (final p in level.mines) TlFoe(TlFoeKind.mine, p.x, p.y),
-        // Ein Schwarm sind drei Tiere.
+        // Auf Leicht liegt nur jede zweite Mine.
+        for (final (i, p) in level.mines.indexed)
+          if (difficulty != TlDifficulty.easy || i.isEven) TlFoe(TlFoeKind.mine, p.x, p.y),
+        // Ein Schwarm sind je nach Stufe zwei, drei oder fünf Tiere.
         for (final p in level.bats)
-          for (final (dx, dy) in const [(-14.0, 0.0), (12.0, -10.0), (6.0, 14.0)]) TlFoe(TlFoeKind.bat, p.x + dx, p.y + dy),
+          for (final (dx, dy) in const [(-14.0, 0.0), (12.0, -10.0), (6.0, 14.0), (-8.0, -18.0), (20.0, 6.0)].take(switch (difficulty) {
+            TlDifficulty.easy => 2,
+            TlDifficulty.normal => 3,
+            TlDifficulty.hard => 5,
+          }))
+            TlFoe(TlFoeKind.bat, p.x + dx, p.y + dy),
+        // Auf Schwer fliegt neben jeder Wachkugel eine zweite in Gegenrichtung.
+        if (_hard)
+          for (final p in level.drones)
+            if (!level.solidAt(p.x + 40, p.y)) TlFoe(TlFoeKind.drone, p.x + 40, p.y)..dir = -1,
       ]);
+    // Auf Schwer halten Geschütze, Panzer und Wachkugeln einen Treffer mehr aus.
+    if (_hard) {
+      for (final f in foes) {
+        if (f.kind == TlFoeKind.turret || f.kind == TlFoeKind.tank || f.kind == TlFoeKind.drone) f.hp++;
+      }
+    }
   }
 
   static double _dist(double ax, double ay, double bx, double by) => sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
@@ -329,7 +353,7 @@ class TlGame {
 
   /// Geisterhubschrauber tauchen nur unter der Erde auf und fliegen durch den Fels.
   void _ghosts(double dt) {
-    if (y < TlConfig.ghostDepth || landed || foes.any((f) => f.alive && f.kind == TlFoeKind.ghost)) return;
+    if (y < TlConfig.ghostDepth || landed || foes.where((f) => f.alive && f.kind == TlFoeKind.ghost).length >= difficulty.maxGhosts) return;
     _ghostWait -= dt;
     if (_ghostWait > 0) return;
     _ghostWait = _ghostEvery;
@@ -382,7 +406,7 @@ class TlGame {
     final stage = plantHp > plantMax * 2 / 3 ? 0 : (plantHp > plantMax / 3 ? 1 : 2);
     if (stage == 2 && !_bossCalled) {
       _bossCalled = true;
-      for (final dx in const [-60.0, 60.0]) {
+      for (final dx in _hard ? const [-90.0, -45.0, 45.0, 90.0] : const [-60.0, 60.0]) {
         foes.add(TlFoe(TlFoeKind.bat, at.x + dx, at.y - 70)..awake = true);
       }
     }
@@ -394,9 +418,11 @@ class TlGame {
       _bossWait = TlConfig.bossPause * _pause;
       if (!seen) return;
       final angle = atan2(y - at.y + TlConfig.bossRadius, x - at.x);
-      for (var i = -stage; i <= stage; i++) {
+      final spread = stage + (_hard ? 1 : 0);
+      final speed = TlConfig.enemyShotSpeed * (_hard ? 1.25 : 1);
+      for (var i = -spread; i <= spread; i++) {
         final a = angle + i * 0.22;
-        enemyShots.add(TlShot(at.x, at.y - TlConfig.bossRadius, cos(a) * TlConfig.enemyShotSpeed, sin(a) * TlConfig.enemyShotSpeed, 3));
+        enemyShots.add(TlShot(at.x, at.y - TlConfig.bossRadius, cos(a) * speed, sin(a) * speed, 3));
       }
       events.add('enemyshot');
       return;
@@ -405,7 +431,28 @@ class TlGame {
     if (_bossWait <= 0 && seen) bossWarn = TlConfig.warn;
   }
 
+  /// Ab und zu taucht eine Kapsel ein Stück voraus auf, je leichter, desto öfter.
+  void _drift(double dt) {
+    if (landed) return;
+    _powerWait -= dt;
+    if (_powerWait > 0) return;
+    final at = (x: x + facing * TlConfig.powerAhead, y: y);
+    if (level.solidAt(at.x, at.y) || !level.sees(x, y, at.x, at.y)) {
+      _powerWait = 1;
+      return;
+    }
+    _powerWait = difficulty.powerEvery * (0.5 + _random.nextDouble());
+    powers.add(TlPower(_randomPower(), at.x, at.y));
+  }
+
+  /// Extraleben sind selten.
+  TlPowerKind _randomPower() {
+    final roll = _random.nextInt(10);
+    return roll < 3 ? TlPowerKind.spread : (roll < 6 ? TlPowerKind.shield : (roll < 9 ? TlPowerKind.fuel : TlPowerKind.life));
+  }
+
   void _powers() {
+    _drift(TlConfig.step);
     for (var i = powers.length - 1; i >= 0; i--) {
       final p = powers[i];
       if (_dist(x, y, p.x, p.y) > TlConfig.powerReach) continue;
@@ -514,8 +561,8 @@ class TlGame {
     if (f.alive) return;
     kills++;
     if (f.kind == TlFoeKind.ghost) ghostKills++;
-    // Jeder dritte Abschuss lässt eine Kapsel zurück; die Sorte wechselt reihum.
-    if (kills % 3 == 0) powers.add(TlPower(TlPowerKind.values[(kills ~/ 3 - 1) % TlPowerKind.values.length], f.x, f.y - 12));
+    // Ob ein Abschuss eine Kapsel zurücklässt, ist Zufall.
+    if (_random.nextDouble() < difficulty.dropChance) powers.add(TlPower(_randomPower(), f.x, f.y - 12));
     blasts.add((x: f.x, y: f.y));
     events.add('kill');
   }

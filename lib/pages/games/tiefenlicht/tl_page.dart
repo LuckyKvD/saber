@@ -78,6 +78,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stick.setMethodCallHandler(_onAxes);
+    HardwareKeyboard.instance.addHandler(_strayKey);
+    unawaited(_send(_stick, 'keys', {'on': true}));
     unawaited(_send(_stick, 'capture', {'on': true}));
     unawaited(_send(_screen, 'keepOn', {'on': true}));
     _ticker = createTicker(_onTick)..start();
@@ -222,6 +224,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _focus.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _stick.setMethodCallHandler(null);
+    HardwareKeyboard.instance.removeHandler(_strayKey);
+    unawaited(_send(_stick, 'keys', {'on': false}));
     unawaited(_send(_stick, 'capture', {'on': false}));
     unawaited(_send(_screen, 'keepOn', {'on': false}));
     unawaited(TlRumble.stop());
@@ -393,6 +397,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     return KeyEventResult.handled;
   }
 
+  /// Fängt Controller-Tasten ab, wenn der Fokus (etwa im Startmenü) woanders liegt.
+  bool _strayKey(KeyEvent event) {
+    if (!mounted || _focus.hasFocus || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    final handled = _onKey(_focus, event) == KeyEventResult.handled;
+    if (handled) _focus.requestFocus();
+    return handled;
+  }
+
   void _readInput() {
     bool held(LogicalKeyboardKey k) => _keys.contains(k);
     final dead = stows.tlDeadZone.value;
@@ -470,6 +482,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   }
 
   Future<void> _settings() async {
+    // Im Blatt steuert Android das Steuerkreuz wieder selbst.
+    unawaited(_send(_stick, 'capture', {'on': false}));
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: false,
@@ -479,7 +493,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
           Widget toggle(String key, String label, bool value, ValueChanged<bool> on) => SwitchListTile(key: Key(key), title: Text(label), value: value, onChanged: (v) => set(() => on(v)));
           Widget slider(String label, double value, double from, double to, ValueChanged<double> on) =>
               ListTile(title: Text(label), subtitle: Slider(value: value.clamp(from, to), min: from, max: to, onChanged: (v) => set(() => on(v))));
-          return SafeArea(
+          return CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.gameButtonB): () => Navigator.of(context).pop()},
+            child: SafeArea(
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -514,11 +530,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                 ],
               ),
             ),
+          ),
           );
         },
       ),
     );
-    if (mounted) _focus.requestFocus();
+    if (!mounted) return;
+    unawaited(_send(_stick, 'capture', {'on': true}));
+    _focus.requestFocus();
   }
 
   @override

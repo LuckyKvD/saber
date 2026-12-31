@@ -60,6 +60,7 @@ abstract final class TlConfig {
   // Power-Ups.
   static const powerReach = 30.0;
   static const powerSeconds = 15.0;
+  static const powerAhead = 130.0;
 
   // Retten: langsam dicht darüber fliegen.
   static const personHeight = 16.0;
@@ -73,7 +74,6 @@ abstract final class TlConfig {
 
   // Endgegner: Größe, Treffer, Reichweite, Vorwarnung und Pause.
   static const bossRadius = 30.0;
-  static const bossHits = 36;
   static const bossRange = 320.0;
   static const bossPause = 2.4;
 

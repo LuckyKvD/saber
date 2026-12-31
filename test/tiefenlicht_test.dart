@@ -172,30 +172,41 @@ void main() {
     expect(g.phase, TlPhase.over);
   });
 
-  test('Jeder dritte Abschuss bringt ein Power-Up; der Streuschuss schießt dreifach', () {
-    final g = TlGame(map(['#' * 30, '#..S${'.' * 25}#', '#${'.' * 28}#', '#${'.' * 8}N.N.N${'.' * 15}#', '#${'.' * 28}#', '#' * 30]));
-    for (final mine in [...g.foes]) {
-      g
-        ..x = mine.x - 40
-        ..y = mine.y - 2
-        ..vx = 0
-        ..vy = 0
-        ..facing = 1;
-      fly(g, 0.25, fire: true);
+  test('Power-Ups fallen zufällig, auf Leicht häufiger; Streuschuss schießt dreifach', () {
+    int drops(TlDifficulty d) {
+      final g = TlGame(map(['#' * 30, '#..S${'.' * 25}#', '#${'.' * 28}#', '#${'N.' * 14}#', '#${'.' * 28}#', '#${'N.' * 14}#', '#${'.' * 28}#', '#' * 30]), difficulty: d, seed: 3);
+      for (final mine in [...g.foes]) {
+        g
+          ..x = mine.x
+          ..y = mine.y - 30
+          ..vx = 0
+          ..vy = 0
+          ..shield = 9
+          ..shots.clear()
+          ..shots.add(TlShot(mine.x, mine.y, 0, 0, 1));
+        g.step(TlInput());
+      }
+      return g.powers.length;
     }
-    expect(g.kills, 3);
-    final power = g.powers.single;
-    expect(power.kind, TlPowerKind.spread);
-    g
-      ..x = power.x
-      ..y = power.y
-      ..shots.clear();
-    fly(g, 0.01);
-    expect(g.spread, greaterThan(0));
-    fly(g, 0.3);
-    g.shots.clear();
+
+    expect(drops(TlDifficulty.easy), greaterThan(drops(TlDifficulty.hard)));
+    final g = TlGame(room())
+      ..x = 400
+      ..y = 300
+      ..spread = 5;
     fly(g, 0.01, fire: true);
     expect(g.shots, hasLength(3));
+  });
+
+  test('Freie Kapseln tauchen auf; Schwer hat mehr Gegner und einen stärkeren Endgegner', () {
+    final g = TlGame(room(), seed: 1)
+      ..x = 300
+      ..y = 300;
+    fly(g, TlDifficulty.normal.powerEvery * 1.6);
+    expect(g.powers, isNotEmpty);
+    final easy = TlGame(cave(), difficulty: TlDifficulty.easy), hard = TlGame(cave(), difficulty: TlDifficulty.hard);
+    expect(hard.foes.length, greaterThan(easy.foes.length));
+    expect(TlDifficulty.hard.bossHits, greaterThan(TlDifficulty.normal.bossHits));
   });
 
   test('Geisterhubschrauber erscheinen nur tief unten; Schwierigkeit ändert die Leben', () {
@@ -267,7 +278,7 @@ void main() {
     final level = map(['#' * 24, '#..S${'.' * 19}#', for (var i = 0; i < 6; i++) '#${'.' * 22}#', '#${'.' * 14}K${'.' * 7}#', '#' * 24]);
     expect(level.boss, isTrue);
     final g = TlGame(level);
-    expect(g.plantHp, TlConfig.bossHits);
+    expect(g.plantHp, TlDifficulty.normal.bossHits);
     int volley() {
       for (var i = 0; i < 1200; i++) {
         g

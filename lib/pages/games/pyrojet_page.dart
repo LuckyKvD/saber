@@ -465,6 +465,8 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     super.initState();
     _g = _newGame();
     _ticker = createTicker(_onTick)..start();
+    HardwareKeyboard.instance.addHandler(_strayKey);
+    unawaited(_padKeys(true));
     PyroAudio.preload();
     PyroAudio.musicStart();
   }
@@ -487,6 +489,8 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
   @override
   void dispose() {
     _ticker.dispose();
+    HardwareKeyboard.instance.removeHandler(_strayKey);
+    unawaited(_padKeys(false));
     PyroAudio.musicStop();
     _focus.dispose();
     super.dispose();
@@ -527,6 +531,24 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     _in.down = _touch.down || any([LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.keyS]);
     _in.fire = _touch.fire || any([LogicalKeyboardKey.space, LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.enter, LogicalKeyboardKey.keyZ, if (_g.classic) ...[LogicalKeyboardKey.gameButtonB, LogicalKeyboardKey.keyX]]);
     _in.bomb = _touch.bomb || any([LogicalKeyboardKey.gameButtonB, LogicalKeyboardKey.keyX]);
+  }
+
+  static Future<void> _padKeys(bool on) async {
+    try {
+      await const MethodChannel('de.luckykvd.feder/stick').invokeMethod<Object?>('keys', {'on': on});
+    } on MissingPluginException {
+      // nur auf Android
+    } on PlatformException {
+      // ignorieren
+    }
+  }
+
+  /// Fängt Controller-Tasten ab, wenn der Fokus vor dem Start woanders liegt.
+  bool _strayKey(KeyEvent e) {
+    if (!mounted || _focus.hasFocus || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    final handled = _onKey(_focus, e) == KeyEventResult.handled;
+    if (handled) _focus.requestFocus();
+    return handled;
   }
 
   KeyEventResult _onKey(FocusNode n, KeyEvent e) {
