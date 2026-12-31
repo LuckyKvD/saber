@@ -43,7 +43,7 @@ List<HealthWish> healthWishes(MoveState state) {
 Future<void> addHealthWish(MoveRepo repo, String text, DateTime now) =>
     repo.set('$_wishes${now.millisecondsSinceEpoch}', {'at': now.toIso8601String(), 'text': text});
 
-Future<void> removeHealthWish(MoveRepo repo, String id) => repo.set(id, null);
+Future<void> removeHealthWish(MoveRepo repo, String id) => repo.set('$_wishes$id', null);
 
 /// Zeilen für die KI: Ruhetag und die Hinweise der letzten 60 Tage (höchstens zehn).
 List<String> restAndWishLines(MoveState state, DateTime now) {
