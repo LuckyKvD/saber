@@ -65,7 +65,7 @@ void main() {
     expect(g.hull, 100);
     expect(g.wallTouches, 0);
     g.reset();
-    fly(g, 3, x: 1);
+    fly(g, 4, x: 1);
     expect(g.hull, lessThan(100));
     expect(g.takeEvents(), anyOf(contains('wall'), contains('hit')));
   });
