@@ -1,3 +1,4 @@
+import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_repo.dart';
