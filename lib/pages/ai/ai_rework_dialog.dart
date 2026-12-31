@@ -1,3 +1,4 @@
+import 'package:saber/components/ai_tier_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -9,7 +10,7 @@ typedef AiComplete = Future<String> Function({required String system, required S
 String _who() {
   try {
     final p = AiClient.provider;
-    return '${p.label} (${p.model})';
+    return '${p.label} (${p.modelOf(AiArea.documents.tier)})';
   } catch (_) {
     return 'dem KI-Anbieter';
   }
@@ -203,6 +204,7 @@ class _ReworkDocDialogState extends State<_ReworkDocDialog> {
                 decoration: const InputDecoration(labelText: 'Was soll überarbeitet werden?'),
               ),
               const SizedBox(height: 8),
+              if (configured && widget.complete == null) AiTierPicker(area: AiArea.documents, onChanged: () => setState(() {})),
               Text(
                 configured
                     ? 'Beim Senden verlässt der gesamte Text des Dokuments das Gerät und geht an ${_who()}. '
@@ -490,6 +492,7 @@ class _ReworkSheetDialogState extends State<_ReworkSheetDialog> {
                 decoration: const InputDecoration(labelText: 'Wie soll die Tabelle umgearbeitet werden?'),
               ),
               const SizedBox(height: 8),
+              if (configured && widget.complete == null) AiTierPicker(area: AiArea.documents, onChanged: () => setState(() {})),
               Text(
                 configured
                     ? 'Beim Senden verlässt der Inhalt dieser Zellen (Werte und Formeln) das Gerät und geht an ${_who()}. '

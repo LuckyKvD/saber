@@ -101,7 +101,7 @@ class AiSearch {
     AiCalendarGuard? guard,
     Future<String> Function({required String system, required String user, int maxTokens})? complete,
   }) {
-    final c = complete ?? ({required system, required user, maxTokens = 1024}) => AiClient.complete(system: system, user: user, maxTokens: maxTokens);
+    final c = complete ?? ({required system, required user, maxTokens = 1024}) => AiClient.complete(system: system, user: user, maxTokens: maxTokens, area: AiArea.research);
     return c(system: system, user: prompt(question, hits, previous: previous, guard: guard), maxTokens: 1024);
   }
 }

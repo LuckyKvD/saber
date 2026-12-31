@@ -121,7 +121,7 @@ abstract class HealthCoach {
       'schließe den Plan mit einer „Idee der Woche“ und erfinde keine Orte und keinen Trainingsplan mit Sätzen und Gewichten.';
 
   /// In Tests ersetzbar.
-  static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000);
+  static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000, area: AiArea.health);
 
   static DateTime monday(DateTime now) => DateTime(now.year, now.month, now.day - now.weekday + 1);
 

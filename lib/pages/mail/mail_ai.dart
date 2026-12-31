@@ -20,7 +20,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 typedef AiMailComplete = Future<String> Function({required String system, required String user, int maxTokens});
 
 Future<String> _defaultComplete({required String system, required String user, int maxTokens = 4096}) =>
-    AiClient.complete(system: system, user: user, maxTokens: maxTokens);
+    AiClient.complete(system: system, user: user, maxTokens: maxTokens, area: AiArea.mail);
 
 String _who() {
   try {

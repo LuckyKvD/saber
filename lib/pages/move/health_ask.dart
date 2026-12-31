@@ -1,3 +1,4 @@
+import 'package:saber/components/ai_tier_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -109,6 +110,7 @@ class _HealthAskDialogState extends State<HealthAskDialog> {
               widget.info ?? (AiClient.configured ? 'Jede Frage schickt den Bericht an ${AiClient.provider.label}. Gespeichert wird nichts.' : 'Dafür fehlt ein KI-Schlüssel (Einstellungen → KI).'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (AiClient.configured) AiTierPicker(area: AiArea.health),
             for (final (q, a) in _turns) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 4),

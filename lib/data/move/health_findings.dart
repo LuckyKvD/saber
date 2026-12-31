@@ -139,7 +139,7 @@ abstract class HealthFindings {
 
   /// In Tests ersetzbar.
   static FindingFiles files = FileFindingFiles();
-  static FindingAsk ask = (s, u, f) => AiClient.complete(system: s, user: u, files: f, maxTokens: 8000);
+  static FindingAsk ask = (s, u, f) => AiClient.complete(system: s, user: u, files: f, maxTokens: 8000, area: AiArea.health);
 
   static const _appointments =
       'appointments (title = was zu tun ist, kurz und auf Deutsch, z. B. „Kontrolle beim Hausarzt“; due = JJJJ-MM, wann es dran ist, aus Frist und Datum des Dokuments berechnet; nur bei klar genannter oder von dir ausdrücklich empfohlener Kontrolle)';

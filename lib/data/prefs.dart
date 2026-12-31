@@ -310,19 +310,30 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Modelle je Stufe: `aiSmall*`, `aiMedium*` und `aiModel*` (= Groß).
+  final aiSmallMistral = PlainStow('aiSmallMistral', 'mistral-small-latest', volatile: !_isOnMainIsolate);
+  final aiSmallClaude = PlainStow('aiSmallClaude', 'claude-haiku-5-5', volatile: !_isOnMainIsolate);
+  final aiSmallGemini = PlainStow('aiSmallGemini', 'gemini-3.5-flash-lite', volatile: !_isOnMainIsolate);
+  final aiMediumMistral = PlainStow('aiMediumMistral', 'mistral-medium-latest', volatile: !_isOnMainIsolate);
+  final aiMediumClaude = PlainStow('aiMediumClaude', 'claude-sonnet-5-6', volatile: !_isOnMainIsolate);
+  final aiMediumGemini = PlainStow('aiMediumGemini', 'gemini-flash-latest', volatile: !_isOnMainIsolate);
+  /// Gewählte Stufe je Aufgabe (JSON); fehlt eine, gilt die Vorgabe der Aufgabe.
+  final aiTiers = PlainStow('aiTiers', '', volatile: !_isOnMainIsolate);
+  /// Eigene dauerhafte Anweisungen an die KI; bleiben auf dem Gerät, gehen nur mit einer Anfrage mit.
+  final aiInstructions = PlainStow('aiInstructions', '', volatile: !_isOnMainIsolate);
   final aiModelMistral = PlainStow(
     'aiModelMistral',
-    'mistral-small-latest',
+    'mistral-large-latest',
     volatile: !_isOnMainIsolate,
   );
   final aiModelClaude = PlainStow(
     'aiModelClaude',
-    'claude-haiku-5-5',
+    'claude-opus-5-6',
     volatile: !_isOnMainIsolate,
   );
   final aiModelGemini = PlainStow(
     'aiModelGemini',
-    'gemini-flash-latest',
+    'gemini-3.1-pro-preview',
     volatile: !_isOnMainIsolate,
   );
   final aiKeyMistral = SecureStow(

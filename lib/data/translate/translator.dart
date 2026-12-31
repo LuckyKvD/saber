@@ -202,6 +202,7 @@ class Translator {
     }
     try {
       final r = await AiClient.complete(
+        area: AiArea.translate,
         system: 'Du übersetzt Texte nach ${languages[target.toUpperCase()] ?? target}. '
             'Jeder Text beginnt mit einer Marke wie [[0]]. Gib jeden Text übersetzt zurück, '
             'mit derselben Marke davor, in derselben Reihenfolge. Marken nie ändern oder weglassen. '

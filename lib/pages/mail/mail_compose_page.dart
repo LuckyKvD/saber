@@ -1,3 +1,4 @@
+import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import '../../components/wheel_picker.dart';
@@ -351,7 +352,7 @@ class _MailComposePageState extends State<MailComposePage> {
   Future<void> _ai() async {
     final len = _quill.document.length - 1;
     if (_quill.document.toPlainText().trim().isEmpty) {
-      final text = await showAiWriteDialog(context);
+      final text = await showAiWriteDialog(context, area: AiArea.mail);
       if (text == null || text.trim().isEmpty || !mounted) return;
       _quill.replaceText(0, 0, text, TextSelection.collapsed(offset: text.length));
       return;
@@ -365,7 +366,7 @@ class _MailComposePageState extends State<MailComposePage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Die Auswahl enthält Bilder. Markiere nur Text.')));
       return;
     }
-    final result = await showAiDialog(context, text: text, tasks: mailTasks, canApply: true);
+    final result = await showAiDialog(context, text: text, tasks: mailTasks, canApply: true, area: AiArea.mail);
     if (result == null || !mounted) return;
     final out = result.trimRight();
     _quill.replaceText(start, end.clamp(start, len) - start, out, TextSelection.collapsed(offset: start + out.length));

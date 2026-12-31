@@ -1,3 +1,4 @@
+import 'package:saber/components/ai_tier_picker.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -17,8 +18,9 @@ Future<String?> showAiDialog(
   required List<AiTask> tasks,
   required bool canApply,
   String wishLabel = 'Zusätzlicher Wunsch (optional)',
+  AiArea area = AiArea.documents,
 }) async {
-  final r = await showAiTaskDialog(context, text: text, tasks: tasks, canApply: canApply, wishLabel: wishLabel);
+  final r = await showAiTaskDialog(context, text: text, tasks: tasks, canApply: canApply, wishLabel: wishLabel, area: area);
   return r?.text;
 }
 
@@ -37,6 +39,7 @@ Future<AiOutcome?> showAiTaskDialog(
   String? Function(String formula)? formulaPreview,
   String? formulaContext,
   Future<String> Function({required String system, required String user})? complete,
+  AiArea area = AiArea.documents,
 }) {
   return showDialog<AiOutcome>(useRootNavigator: false, 
     context: context,
@@ -51,6 +54,7 @@ Future<AiOutcome?> showAiTaskDialog(
       formulaPreview: formulaPreview,
       formulaContext: formulaContext,
       complete: complete,
+      area: area,
     ),
   );
 }
@@ -66,6 +70,7 @@ class _AiDialog extends StatefulWidget {
     this.formulaPreview,
     this.formulaContext,
     this.complete,
+    this.area = AiArea.documents,
   });
   final String text;
   final List<AiTask> tasks;
@@ -76,6 +81,7 @@ class _AiDialog extends StatefulWidget {
   final String? Function(String formula)? formulaPreview;
   final String? formulaContext;
   final Future<String> Function({required String system, required String user})? complete;
+  final AiArea area;
 
   @override
   State<_AiDialog> createState() => _AiDialogState();
@@ -106,7 +112,7 @@ class _AiDialogState extends State<_AiDialog> {
       final inject = widget.complete ?? aiCompleteOverride;
       final r = inject != null
           ? await inject(system: _task.instruction, user: user)
-          : await AiClient.complete(system: _task.instruction, user: user);
+          : await AiClient.complete(system: _task.instruction, user: user, area: widget.area);
       if (!mounted) return;
       setState(() => _result = r);
     } on AiException catch (e) {
@@ -120,7 +126,7 @@ class _AiDialogState extends State<_AiDialog> {
   String _who({bool model = true}) {
     try {
       final p = AiClient.provider;
-      return model ? '${p.label} (${p.model})' : p.label;
+      return model ? '${p.label} (${p.modelOf(widget.area.tier)})' : p.label;
     } catch (_) {
       return 'dem KI-Anbieter';
     }
@@ -241,7 +247,9 @@ class _AiDialogState extends State<_AiDialog> {
                 minLines: 1,
                 maxLines: 3,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              if (configured && widget.complete == null && aiCompleteOverride == null) AiTierPicker(area: widget.area, onChanged: () => setState(() {})),
+              const SizedBox(height: 8),
               Text(
                 configured
                     ? 'Beim Senden verlässt der markierte Text (${widget.text.length} Zeichen) '

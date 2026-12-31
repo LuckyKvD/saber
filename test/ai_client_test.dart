@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/ai/ai_client.dart';
 
 void main() {
@@ -77,5 +78,21 @@ void main() {
   test('Anbieter-IDs', () {
     expect(AiProvider.byId('claude'), AiProvider.claude);
     expect(AiProvider.byId('unbekannt'), AiProvider.mistral);
+  });
+
+  test('Je Aufgabe eine Modellstufe, eigene Anweisungen hängen am Auftrag', () {
+    stows.aiTiers.value = '';
+    stows.aiInstructions.value = '';
+    expect(AiArea.mail.tier, AiTier.small);
+    expect(AiArea.health.tier, AiTier.large);
+    expect(AiProvider.claude.tierName(AiArea.mail.tier), 'Haiku');
+    AiArea.mail.tier = AiTier.medium;
+    expect(AiArea.mail.tier, AiTier.medium);
+    expect(AiArea.translate.tier, AiTier.small);
+    expect(AiClient.withInstructions('Auftrag'), 'Auftrag');
+    stows.aiInstructions.value = 'Kurz schreiben.';
+    expect(AiClient.withInstructions('Auftrag'), allOf(startsWith('Auftrag'), endsWith('Kurz schreiben.')));
+    stows.aiInstructions.value = '';
+    stows.aiTiers.value = '';
   });
 }

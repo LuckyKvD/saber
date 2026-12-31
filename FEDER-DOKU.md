@@ -2938,6 +2938,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Gesundheit: Karte „Dein Coach“ ganz oben mit Rückfrage und „Wochenplan neu“. Nach fünf vollen Tagen in Folge mit
   erreichtem Schrittziel (ohne Ziel: 10.000) empfiehlt Feder einen Ruhetag (Karte, Wochenansicht, Briefing, KI).
   Was in der Rückfrage geschrieben wird, gilt 60 Tage als Hinweis für die KI und ist einzeln löschbar.
+- KI: je Anbieter drei Modelle (klein, mittel, groß), je Aufgabe eine Stufe (E-Mail/Briefing, Übersetzen, Suche/Browser
+  und KI-Fenster klein; Dokumente/Tabellen mittel; Gesundheit groß), umschaltbar auch direkt in den KI-Fenstern.
+  Ein Anweisungsfeld gilt für alle KI-Funktionen (nur auf dem Gerät gespeichert, geht mit jeder Anfrage mit).
 
 ## 2.18.2
 

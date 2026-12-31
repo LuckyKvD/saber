@@ -1,3 +1,4 @@
+import 'package:saber/components/ai_tier_picker.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,17 +33,17 @@ const aiWriteKinds = <AiWriteKind>[
 ];
 
 /// Name des gewählten Anbieters; ohne geladene Einstellungen (Tests) ein Ersatztext.
-String _who({bool model = true}) {
+String _who({bool model = true, AiArea area = AiArea.documents}) {
   try {
     final p = AiClient.provider;
-    return model ? '${p.label} (${p.model})' : p.label;
+    return model ? '${p.label} (${p.modelOf(area.tier)})' : p.label;
   } catch (_) {
     return 'dem KI-Anbieter';
   }
 }
 
-String _senderNote(bool configured) => configured
-    ? 'Beim Senden verlässt nur dein Auftrag das Gerät und geht an ${_who()}. Nichts wird automatisch gesendet.'
+String _senderNote(bool configured, AiArea area) => configured
+    ? 'Beim Senden verlässt nur dein Auftrag das Gerät und geht an ${_who(area: area)}. Nichts wird automatisch gesendet.'
     : 'Noch kein Schlüssel für ${_who(model: false)}. Eintragen unter Einstellungen → KI.';
 
 bool _configured(bool injected) {
@@ -59,16 +60,18 @@ bool _configured(bool injected) {
 Future<String?> showAiWriteDialog(
   BuildContext context, {
   Future<String> Function({required String system, required String user})? complete,
+  AiArea area = AiArea.documents,
 }) {
   return showDialog<String>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
-    builder: (_) => _AiWriteDialog(complete: complete),
+    builder: (_) => _AiWriteDialog(complete: complete, area: area),
   );
 }
 
 class _AiWriteDialog extends StatefulWidget {
-  const _AiWriteDialog({this.complete});
+  const _AiWriteDialog({this.complete, this.area = AiArea.documents});
+  final AiArea area;
   final Future<String> Function({required String system, required String user})? complete;
 
   @override
@@ -97,7 +100,7 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
       final user = 'Auftrag: ${_wish.text.trim()}';
       final r = widget.complete != null
           ? await widget.complete!(system: _kind.system, user: user)
-          : await AiClient.complete(system: _kind.system, user: user, maxTokens: 3000);
+          : await AiClient.complete(system: _kind.system, user: user, maxTokens: 3000, area: widget.area);
       if (!mounted) return;
       setState(() => _result = r);
     } on AiException catch (e) {
@@ -179,8 +182,9 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
                 decoration: InputDecoration(labelText: 'Was soll geschrieben werden?', hintText: _kind.hint),
               ),
               const SizedBox(height: 12),
+              if (configured && widget.complete == null) AiTierPicker(area: widget.area, onChanged: () => setState(() {})),
               Text(
-                _senderNote(configured),
+                _senderNote(configured, widget.area),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 4),
@@ -473,6 +477,7 @@ class _AiTableDialogState extends State<_AiTableDialog> {
                   title: const Text('Markierte Zellen als Grundlage mitsenden'),
                 ),
               const SizedBox(height: 8),
+              if (configured && widget.complete == null) AiTierPicker(area: AiArea.documents, onChanged: () => setState(() {})),
               Text(
                 configured
                     ? 'Beim Senden verlässt dein Auftrag${_useSelection ? ' und die markierten Zellen' : ''} '

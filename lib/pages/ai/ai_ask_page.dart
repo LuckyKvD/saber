@@ -1,3 +1,4 @@
+import 'package:saber/components/ai_tier_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -60,7 +61,7 @@ class _AiAskPageState extends State<AiAskPage> {
     });
     try {
       final user = AiAskPage.withHistory([for (final t in _turns) (q: t.q, a: t.a)], q);
-      final a = await (widget.ask?.call(p, user) ?? AiClient.complete(system: AiAskPage.system, user: user, maxTokens: 2048, use: p));
+      final a = await (widget.ask?.call(p, user) ?? AiClient.complete(system: AiAskPage.system, user: user, maxTokens: 2048, use: p, area: AiArea.ask));
       if (!mounted) return;
       setState(() {
         _turns.add((q: q, a: a, who: p.label));
@@ -81,7 +82,7 @@ class _AiAskPageState extends State<AiAskPage> {
     final theme = Theme.of(context);
     return Scaffold(
       body: ListenableBuilder(
-        listenable: Listenable.merge([stows.aiAskProvider, stows.aiProvider, stows.aiKeyMistral, stows.aiKeyClaude, stows.aiKeyGemini]),
+        listenable: Listenable.merge([stows.aiTiers, stows.aiAskProvider, stows.aiProvider, stows.aiKeyMistral, stows.aiKeyClaude, stows.aiKeyGemini]),
         builder: (context, _) {
           final p = _provider;
           final ready = p.key.trim().isNotEmpty;
@@ -102,7 +103,7 @@ class _AiAskPageState extends State<AiAskPage> {
                             DropdownMenuItem(
                               value: x,
                               enabled: x.key.trim().isNotEmpty,
-                              child: Text(x.key.trim().isEmpty ? '${x.label} (kein Schlüssel)' : '${x.label} · ${x.model}', overflow: TextOverflow.ellipsis),
+                              child: Text(x.key.trim().isEmpty ? '${x.label} (kein Schlüssel)' : '${x.label} · ${x.modelOf(AiArea.ask.tier)}', overflow: TextOverflow.ellipsis),
                             ),
                         ],
                       ),
@@ -120,6 +121,10 @@ class _AiAskPageState extends State<AiAskPage> {
                     ),
                   ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: AiTierPicker(area: AiArea.ask, provider: p),
               ),
               Expanded(
                 child: ListView(

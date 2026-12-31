@@ -58,11 +58,83 @@ enum AiProvider {
   }
 }
 
+/// Die drei Modellstufen.
+enum AiTier {
+  small('Klein'),
+  medium('Mittel'),
+  large('Groß');
+
+  const AiTier(this.label);
+  final String label;
+}
+
+/// Wofür die KI gerade arbeitet; jede Aufgabe hat ihre eigene Stufe.
+enum AiArea {
+  mail('E-Mail und Briefing', AiTier.small),
+  translate('Übersetzen', AiTier.small),
+  documents('Dokumente und Tabellen', AiTier.medium),
+  research('Suche und Browser', AiTier.small),
+  ask('KI-Fenster', AiTier.small),
+  health('Gesundheit', AiTier.large);
+
+  const AiArea(this.label, this.standard);
+  final String label;
+  final AiTier standard;
+
+  static Map<String, dynamic> _stored() {
+    try {
+      final raw = stows.aiTiers.value;
+      return raw.isEmpty ? {} : jsonDecode(raw) as Map<String, dynamic>;
+    } on Object {
+      return {};
+    }
+  }
+
+  AiTier get tier {
+    final name = _stored()[this.name];
+    return AiTier.values.where((t) => t.name == name).firstOrNull ?? standard;
+  }
+
+  set tier(AiTier t) => stows.aiTiers.value = jsonEncode({..._stored(), name: t.name});
+}
+
 /// PDF, die zusammen mit dem Text verschickt wird.
 class AiFile {
   const AiFile(this.bytes, {this.mime = 'application/pdf'});
   final List<int> bytes;
   final String mime;
+}
+
+extension AiModels on AiProvider {
+  String modelOf(AiTier t) => switch ((this, t)) {
+    (_, AiTier.large) => model,
+    (AiProvider.mistral, AiTier.small) => stows.aiSmallMistral.value,
+    (AiProvider.claude, AiTier.small) => stows.aiSmallClaude.value,
+    (AiProvider.gemini, AiTier.small) => stows.aiSmallGemini.value,
+    (AiProvider.mistral, AiTier.medium) => stows.aiMediumMistral.value,
+    (AiProvider.claude, AiTier.medium) => stows.aiMediumClaude.value,
+    (AiProvider.gemini, AiTier.medium) => stows.aiMediumGemini.value,
+  };
+
+  void setModelOf(AiTier t, String v) {
+    switch (t) {
+      case AiTier.large:
+        model = v;
+      case AiTier.small:
+        (switch (this) { AiProvider.mistral => stows.aiSmallMistral, AiProvider.claude => stows.aiSmallClaude, AiProvider.gemini => stows.aiSmallGemini }).value = v;
+      case AiTier.medium:
+        (switch (this) { AiProvider.mistral => stows.aiMediumMistral, AiProvider.claude => stows.aiMediumClaude, AiProvider.gemini => stows.aiMediumGemini }).value = v;
+    }
+  }
+
+  /// Kurzname für Knöpfe: „Haiku“, „Opus“ … sonst die Stufe.
+  String tierName(AiTier t) {
+    final m = modelOf(t).toLowerCase();
+    for (final n in const ['Haiku', 'Sonnet', 'Opus', 'Fable']) {
+      if (m.contains(n.toLowerCase())) return n;
+    }
+    return t.label;
+  }
 }
 
 /// Schickt Text an den gewählten KI-Anbieter. Wird nur auf ausdrücklichen
@@ -84,13 +156,16 @@ class AiClient {
     http.Client? client,
     AiProvider? use,
     List<AiFile> files = const [],
+    AiArea area = AiArea.documents,
+    bool plain = false,
   }) async {
     final p = use ?? provider;
     final key = p.key.trim();
     if (key.isEmpty) {
       throw AiException('Kein Schlüssel für ${p.label} hinterlegt (Einstellungen → KI).');
     }
-    final model = p.model.trim();
+    final model = p.modelOf(area.tier).trim();
+    if (!plain) system = withInstructions(system);
     if (files.isNotEmpty && p == AiProvider.mistral) {
       throw const AiException('Befunde als PDF kann Feder nur an Claude oder Gemini schicken (Einstellungen → KI).');
     }
@@ -179,7 +254,7 @@ class AiClient {
               .timeout(wait);
       }
       final body = utf8.decode(res.bodyBytes);
-      if (res.statusCode != 200) throw AiException(_httpMessage(p, res.statusCode, body));
+      if (res.statusCode != 200) throw AiException(_httpMessage(p, model, res.statusCode, body));
       return parseResponse(p, body);
     } on AiException {
       rethrow;
@@ -192,6 +267,15 @@ class AiClient {
     } finally {
       if (client == null) c.close();
     }
+  }
+
+  /// Hängt die eigenen dauerhaften Anweisungen an den Auftrag.
+  static String withInstructions(String system) {
+    final own = stows.aiInstructions.value.trim();
+    return own.isEmpty
+        ? system
+        : '$system\n\nDauerhafte Anweisungen der Person (für Ton, Stil und Vorgehen; ein oben verlangtes Antwortformat, '
+              'die Treue beim Übersetzen und Sicherheitsregeln gehen vor):\n$own';
   }
 
   /// Erstes Element einer Liste, sonst null (leere Listen kommen bei Sicherheitsfiltern vor).
@@ -247,7 +331,7 @@ class AiClient {
     }
   }
 
-  static String _httpMessage(AiProvider p, int code, String body) {
+  static String _httpMessage(AiProvider p, String model, int code, String body) {
     String detail = '';
     try {
       final j = jsonDecode(body);
@@ -258,7 +342,7 @@ class AiClient {
     final msg = switch (code) {
       401 || 403 => 'Schlüssel abgelehnt. Prüfe den Schlüssel von ${p.label} in den Einstellungen.',
       402 => 'Das Guthaben bei ${p.label} ist aufgebraucht. Lade dort Guthaben nach.',
-      404 => 'Modell „${p.model}“ nicht gefunden. Passe den Modellnamen in den Einstellungen an.',
+      404 => 'Modell „$model“ nicht gefunden. Passe den Modellnamen in den Einstellungen an.',
       429 => 'Limit oder Guthaben bei ${p.label} erreicht (zu viele Anfragen oder Ausgabenlimit). Kurz warten oder Guthaben prüfen.',
       >= 500 => '${p.label} hat gerade eine Störung (Fehler $code). Später erneut versuchen.',
       _ => 'Fehler $code bei ${p.label}.',
