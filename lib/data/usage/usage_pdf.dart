@@ -189,6 +189,8 @@ Future<Uint8List> usagePdf(
                 pw.Row(
                   children: [
                     pw.Text('${m.meter.label}  ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    if (m.series.readings.isNotEmpty && effectiveNumbers(m.series.readings).last.isNotEmpty)
+                      pw.Text('Zählernummer ${effectiveNumbers(m.series.readings).last}  ', style: const pw.TextStyle(fontSize: 9)),
                     if (m.result != null) _light(m.result!.rating),
                   ],
                 ),
@@ -235,13 +237,14 @@ Future<Uint8List> usagePdf(
         ],
         pw.Header(level: 1, text: 'Ablesungen'),
         _table(
-          ['Datum', 'Uhrzeit', 'Zähler', 'Stand', 'Notiz', if (photos) 'Foto'],
+          ['Datum', 'Uhrzeit', 'Zähler', 'Zählernummer', 'Stand', 'Notiz', if (photos) 'Foto'],
           [
             for (final r in report.readings)
               [
                 usageDate(r.day),
                 _time(r),
                 r.meter.label,
+                r.number,
                 '${usageNumber(r.value)} ${r.meter.unit}',
                 r.note,
                 if (photos) r.photos.map((p) => '${numbers.indexOf(p) + 1}').join(', '),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
@@ -113,6 +114,14 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(m.label, style: theme.textTheme.titleLarge),
+        ListTile(
+          key: Key('usage-detail-number-${m.name}'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.tag),
+          title: Text(effectiveNumbers(series.readings).last.isEmpty ? 'Zählernummer nachtragen' : 'Zählernummer ${effectiveNumbers(series.readings).last}'),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _editNumber(m, effectiveNumbers(series.readings).last),
+        ),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -145,7 +154,7 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
           ListTile(
             leading: const Icon(Icons.swap_horiz),
             title: Text('Zählerwechsel auf ${numbers[i]}'),
-            subtitle: Text(swaps[numbers[i]]?.complete ?? false ? 'Vollständig' : 'Angaben fehlen: antippen zum Nachtragen'),
+            subtitle: Text(_handover(m, numbers[i - 1], numbers[i], swaps[numbers[i]])),
             onTap: () async {
               final r = await showSwapDialog(context, m, current: swaps[numbers[i]] ?? const MeterSwap());
               if (r != null) await widget.repo.saveSwap(m, numbers[i], r.swap);
@@ -154,6 +163,19 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
         const SizedBox(height: 16),
       ],
     );
+  }
+
+  /// Die Angaben für die Meldung an den Lieferanten.
+  String _handover(UsageMeter m, String old, String next, MeterSwap? swap) {
+    String stand(double? v) => v == null ? 'fehlt' : '${usageNumber(v)} ${m.unit}';
+    return 'Alt: $old, Endstand ${stand(swap?.end)}\nNeu: $next, Anfangsstand ${stand(swap?.start)}\n'
+        'Datum: ${swap?.day == null ? 'fehlt' : usageDate(swap!.day!)}${swap?.complete ?? false ? '' : ' · antippen zum Nachtragen'}';
+  }
+
+  Future<void> _editNumber(UsageMeter m, String current) async {
+    final number = await showDialog<String>(useRootNavigator: false, context: context, builder: (_) => _NumberDialog(m, current));
+    if (number == null || number.isEmpty || number == current) return;
+    await widget.repo.renumber(m, current, number);
   }
 
   @override
@@ -187,5 +209,42 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
         ),
       );
     },
+  );
+}
+
+class _NumberDialog extends StatefulWidget {
+  const _NumberDialog(this.meter, this.current);
+  final UsageMeter meter;
+  final String current;
+
+  @override
+  State<_NumberDialog> createState() => _NumberDialogState();
+}
+
+class _NumberDialogState extends State<_NumberDialog> {
+  late final _text = TextEditingController(text: widget.current);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('${widget.meter.label}: Zählernummer'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(key: const Key('usage-number-field'), controller: _text, autofocus: true, contextMenuBuilder: federContextMenu, decoration: const InputDecoration(labelText: 'Zählernummer')),
+        const SizedBox(height: 8),
+        const Text('Hier nur nachtragen oder berichtigen. Nach einem Zählertausch die neue Nummer bei der nächsten Ablesung eintragen.'),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Abbrechen')),
+      FilledButton(key: const Key('usage-number-ok'), onPressed: () => Navigator.of(context).pop(_text.text.trim()), child: const Text('Speichern')),
+    ],
   );
 }

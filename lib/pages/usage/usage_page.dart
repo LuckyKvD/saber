@@ -128,6 +128,7 @@ class _UsagePageState extends State<UsagePage> {
     final result = s.result();
     return [
       Text('Stand ${usageNumber(last.value)} ${s.meter.unit} am ${usageDate(last.day)}', style: Theme.of(context).textTheme.titleMedium),
+      if (effectiveNumbers(s.readings).last case final number when number.isNotEmpty) SelectableText('Zählernummer $number'),
       if (result != null) ResultView(s.meter, result) else const Text('Für eine Auswertung fehlt ein zweiter Stand oder die Angaben zum Zählerwechsel.'),
     ];
   }

@@ -42,6 +42,18 @@ extension UsageData on MoveState {
 
   Series series(UsageMeter m, [List<Reading>? all]) => Series(m, all ?? readings, swaps: swaps(m), settings: meterSettings(m));
 
+  /// Zählernummer, die zum Zeitpunkt [time] gilt (ohne Angabe: die neueste); leer = keine erfasst.
+  String meterNumber(UsageMeter m, [double? time]) {
+    final list = Series(m, readings).readings;
+    if (list.isEmpty) return '';
+    final numbers = effectiveNumbers(list);
+    var out = numbers.first;
+    for (var i = 0; i < list.length; i++) {
+      if (time == null || list[i].time <= time) out = numbers[i];
+    }
+    return out;
+  }
+
   /// Zähler, die im Monat (`2030-01`) ausdrücklich übersprungen wurden.
   Set<UsageMeter> skipped(String month) => {
     for (final name in withPrefix('skip/$month/').keys)
@@ -53,6 +65,26 @@ extension UsageWrite on MoveRepo {
   Future<bool> saveReadings(Iterable<Reading> list) => setAll({for (final r in list) 'r/${r.id}': r.toJson()});
 
   Future<bool> saveSwap(UsageMeter m, String number, MeterSwap swap) => set('swap/${m.name}/$number', swap.toJson());
+
+  /// Trägt [number] bei allen Ablesungen ein, für die bisher [old] galt.
+  /// Mit [from] erst ab diesem Zeitpunkt (neuer Zähler), mit [before] nur davor.
+  Future<bool> renumber(UsageMeter m, String old, String number, {double? from, double? before}) {
+    final list = Series(m, state.readings).readings;
+    final numbers = effectiveNumbers(list);
+    final values = <String, Object?>{
+      for (var i = 0; i < list.length; i++)
+        if (numbers[i] == old && (from == null || list[i].time >= from) && (before == null || list[i].time < before)) 'r/${list[i].id}': list[i].copyWith(number: number).toJson(),
+    };
+    // Die Angaben zum Wechsel wandern beim Berichtigen mit der Nummer.
+    if (from == null && before == null && old.isNotEmpty) {
+      final swap = state.value('swap/${m.name}/$old');
+      if (swap != null) {
+        values['swap/${m.name}/$old'] = null;
+        values['swap/${m.name}/$number'] = swap;
+      }
+    }
+    return setAll(values);
+  }
 
   Future<bool> saveMeterSettings(UsageMeter m, MeterSettings s) => set('set/${m.name}', s.toJson());
 }

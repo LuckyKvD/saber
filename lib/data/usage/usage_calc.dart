@@ -311,8 +311,10 @@ class Series {
   String? check({required DateTime day, int? minute, required double value, required String number, bool over = false, String? skip}) {
     final t = usageTime(day, minute);
     Reading? before, after;
-    for (final r in readings) {
-      if (r.id == skip || r.number != number) continue;
+    final numbers = effectiveNumbers(readings);
+    for (var i = 0; i < readings.length; i++) {
+      final r = readings[i];
+      if (r.id == skip || numbers[i] != number) continue;
       if (r.time <= t) {
         before = r;
       } else {
@@ -332,8 +334,9 @@ class Series {
   bool suspicious({required DateTime day, int? minute, required double value, required String number}) {
     final t = usageTime(day, minute);
     Reading? before;
-    for (final r in readings) {
-      if (r.number == number && r.time < t) before = r;
+    final numbers = effectiveNumbers(readings);
+    for (var i = 0; i < readings.length; i++) {
+      if (numbers[i] == number && readings[i].time < t) before = readings[i];
     }
     if (before == null || t - before.time < 1) return false;
     final rate = (value - before.value) / (t - before.time);

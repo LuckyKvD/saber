@@ -52,6 +52,44 @@ void main() {
     expect(repo.state.readings.length, 3);
   });
 
+  testWidgets('Zählernummer nachtragen und Zählerwechsel ohne alte Nummer', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _repo('a', _Exchange());
+    await repo.saveReadings([_r('1', UsageMeter.gas, 1, 100), _r('2', UsageMeter.gas, 2, 130)]);
+
+    // Nur die Nummer nachtragen gilt für alle bisherigen Ablesungen.
+    await repo.renumber(UsageMeter.gas, '', 'A-1');
+    expect(repo.state.readings.map((r) => r.number), everyElement('A-1'));
+    expect(repo.state.meterNumber(UsageMeter.gas), 'A-1');
+
+    await tester.pumpWidget(MaterialApp(home: UsageEntryPage(repo: repo, today: usageDay(2024, 3, 28))));
+    await tester.pumpAndSettle();
+    expect(find.text('A-1'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('usage-value-gas')), '5');
+    await tester.enterText(find.byKey(const Key('usage-number-gas')), 'B-2');
+    await tester.tap(find.byKey(const Key('usage-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zähler wurde gewechselt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Übernehmen'));
+    await tester.pumpAndSettle();
+    final gas = repo.state.series(UsageMeter.gas);
+    expect(gas.readings.map((r) => r.number), ['A-1', 'A-1', 'B-2']);
+    expect(repo.state.swaps(UsageMeter.gas).keys, contains('B-2'));
+  });
+
+  test('Ohne alte Nummer bekommt der bisherige Zähler einen Platzhalter; Berichtigen nimmt den Wechsel mit', () async {
+    final repo = _repo('a', _Exchange());
+    await repo.saveReadings([_r('1', UsageMeter.water, 1, 100)]);
+    await repo.renumber(UsageMeter.water, '', 'Zähler 1', before: usageTime(usageDay(2024, 2, 1)));
+    await repo.saveReadings([Reading(id: '2', meter: UsageMeter.water, day: usageDay(2024, 2, 28), value: 2, number: 'N')]);
+    await repo.saveSwap(UsageMeter.water, 'N', const MeterSwap(end: 110, start: 0));
+    await repo.renumber(UsageMeter.water, 'N', 'M');
+    expect(repo.state.swaps(UsageMeter.water).keys, ['M']);
+    expect(repo.state.meterNumber(UsageMeter.water), 'M');
+  });
+
   testWidgets('Tarif anlegen und anzeigen', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));

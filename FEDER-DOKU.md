@@ -2957,3 +2957,7 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 ## 2.19.1
 
 - Tiefenlicht: heller Höhlen-Shooter mit Rettungsauftrag (Bordkanone, Bomben, Geschütze, Wachkugeln, Flatterlinge, Verschüttete per Landung oder Winde, Bohranlage mit Schild, Flucht zur Basis), Pfeil zum nächsten Ziel, eigene Geräusche. Dunkle Karten sind für spätere Level vorgesehen. Rüttler über denselben Weg wie Pyrojet.
+
+## 2.19.2
+
+- Verbrauch: Zählernummer je Zähler erfassen, anzeigen (Übersicht, PDF) und berichtigen; neue Nummer beim Ablesen löst den Zählerwechsel mit Übergabeangaben aus. Behoben: Ein Wechsel ohne gespeicherte alte Nummer wurde nicht erkannt.

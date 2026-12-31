@@ -46,6 +46,10 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
       : [for (final m in UsageMeter.values) if (widget.only?.contains(m) ?? true) m];
   late final _values = {for (final m in _meters) m: TextEditingController()};
   late final _notes = {for (final m in _meters) m: TextEditingController()};
+  late final _numbers = {for (final m in _meters) m: TextEditingController()};
+
+  /// Was in den Nummernfeldern vorbelegt wurde (unverändert = nichts Neues).
+  final _filled = <UsageMeter, String>{};
   late final Map<UsageMeter, List<String>> _photos = {for (final m in _meters) m: [...?widget.edit?.photos]};
   var _saving = false;
 
@@ -59,14 +63,37 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
     if (edit != null) {
       _values[edit.meter]!.text = usageNumber(edit.value).replaceAll('.', '');
       _notes[edit.meter]!.text = edit.note;
+      _fillNumbers();
     } else {
+      _fillNumbers();
       unawaited(_restore());
     }
   }
 
+  String _numberAt(UsageMeter m) {
+    final edit = widget.edit;
+    if (edit != null && edit.number.isNotEmpty) return edit.number;
+    return widget.repo.state.meterNumber(m, usageTime(_day, _minute));
+  }
+
+  /// Belegt die Nummernfelder mit der zum Datum gültigen Nummer; Getipptes bleibt stehen.
+  void _fillNumbers() {
+    for (final m in _meters) {
+      final field = _numbers[m]!;
+      if (field.text != (_filled[m] ?? '')) continue;
+      field.text = _filled[m] = _numberAt(m);
+    }
+  }
+
+  /// Die getippte, neue Nummer; leer = unverändert.
+  String _newNumber(UsageMeter m) {
+    final text = _numbers[m]!.text.trim();
+    return text == _numberAt(m) ? '' : text;
+  }
+
   @override
   void dispose() {
-    for (final c in [..._values.values, ..._notes.values]) {
+    for (final c in [..._values.values, ..._notes.values, ..._numbers.values]) {
       c.dispose();
     }
     super.dispose();
@@ -83,9 +110,11 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
         if (draft[m.name] case final Map d) {
           _values[m]!.text = '${d['v'] ?? ''}';
           _notes[m]!.text = '${d['n'] ?? ''}';
+          if (d['z'] case final String z) _numbers[m]!.text = z;
           _photos[m] = [for (final p in (d['p'] as List?) ?? const []) '$p'];
         }
       }
+      _fillNumbers();
     });
   }
 
@@ -93,8 +122,9 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
     if (widget.edit != null) return;
     final draft = <String, Object?>{};
     for (final m in _meters) {
-      if (_values[m]!.text.isNotEmpty || _notes[m]!.text.isNotEmpty || _photos[m]!.isNotEmpty) {
-        draft[m.name] = {'v': _values[m]!.text, 'n': _notes[m]!.text, 'p': _photos[m]};
+      final number = _newNumber(m);
+      if (_values[m]!.text.isNotEmpty || _notes[m]!.text.isNotEmpty || _photos[m]!.isNotEmpty || number.isNotEmpty) {
+        draft[m.name] = {'v': _values[m]!.text, 'n': _notes[m]!.text, 'p': _photos[m], if (number.isNotEmpty) 'z': number};
       }
     }
     if (draft.isNotEmpty) {
@@ -149,7 +179,10 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
       lastDate: DateTime(_today.year, _today.month, _today.day),
     );
     if (d == null) return;
-    setState(() => _day = dayOf(d));
+    setState(() {
+      _day = dayOf(d);
+      _fillNumbers();
+    });
     _remember();
   }
 
@@ -160,7 +193,10 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
       initialTime: _minute == null ? TimeOfDay.now() : TimeOfDay(hour: _minute! ~/ 60, minute: _minute! % 60),
     );
     if (t == null) return;
-    setState(() => _minute = t.hour * 60 + t.minute);
+    setState(() {
+      _minute = t.hour * 60 + t.minute;
+      _fillNumbers();
+    });
     _remember();
   }
 
@@ -177,66 +213,104 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
   /// Prüft eine Eingabe; liefert die zu speichernde Ablesung oder `null` (dann wird nichts gespeichert).
   Future<Reading?> _checked(UsageMeter m, double value) async {
     final state = widget.repo.state;
-    var series = state.series(m);
+    final series = state.series(m);
     final edit = widget.edit;
-    var number = edit?.number ?? '';
-    if (edit == null && series.readings.isNotEmpty) {
-      // Die Nummer der zeitlich nächsten Ablesung davor (beim Nacherfassen der passende Zähler).
-      final t = usageTime(_day, _minute);
-      number = series.readings.lastWhere((r) => r.time <= t, orElse: () => series.readings.first).number;
-    }
+    final current = _numberAt(m);
+    final typed = _newNumber(m);
     var over = edit?.over ?? false;
     var id = edit?.id ?? MoveRepo.newId();
     var photos = _photos[m]!;
+    var minute = _minute;
+
+    // Eine geänderte Nummer: berichtigt oder neuer Zähler?
+    String? way;
+    if (typed.isNotEmpty && series.readings.isNotEmpty) {
+      way = await _ask(
+        '${m.label}: Zählernummer $typed',
+        current.isEmpty ? 'Ist das die Nummer des bisherigen Zählers, oder wurde der Zähler getauscht?' : 'Bisher gespeichert: $current. War diese Nummer falsch, oder wurde der Zähler getauscht?',
+        [('fix', current.isEmpty ? 'Bisheriger Zähler' : 'Nur berichtigen'), ('swap', 'Zähler wurde gewechselt')],
+      );
+      if (way == null || !mounted) return null;
+    }
+    // Geprüft wird gegen die Ablesungen des Zählers, zu dem der Stand gehört.
+    var number = way == 'swap' || series.readings.isEmpty && typed.isNotEmpty ? typed : current;
+    MeterSwap? swapped;
+    if (way == 'swap') {
+      final r = await showSwapDialog(context, m, day: _day);
+      if (r == null) return null;
+      swapped = r.swap;
+    }
 
     final same = series.readings.where((r) => r.day == _day && r.id != id).firstOrNull;
     if (same != null && edit == null) {
-      final way = await _ask(
-        '${m.label}: ${usageDate(_day)} gibt es schon',
-        'Bisher: ${usageNumber(same.value)} ${m.unit}\nNeu: ${usageNumber(value)} ${m.unit}',
-        [('old', 'Bisherigen behalten'), ('new', 'Neuen nehmen')],
-      );
-      if (way != 'new') return null;
-      id = same.id;
-      number = same.number;
-      photos = [...same.photos, ...photos];
-      if (photos.length > 3) photos = photos.sublist(photos.length - 3);
+      if (way == 'swap') {
+        // Der alte Stand desselben Tages bleibt; der neue Zähler folgt ihm.
+        minute ??= 721;
+      } else {
+        final answer = await _ask(
+          '${m.label}: ${usageDate(_day)} gibt es schon',
+          'Bisher: ${usageNumber(same.value)} ${m.unit}\nNeu: ${usageNumber(value)} ${m.unit}',
+          [('old', 'Bisherigen behalten'), ('new', 'Neuen nehmen')],
+        );
+        if (answer != 'new') return null;
+        id = same.id;
+        photos = [...same.photos, ...photos];
+        if (photos.length > 3) photos = photos.sublist(photos.length - 3);
+      }
     }
 
-    final problem = series.check(day: _day, minute: _minute, value: value, number: number, over: over, skip: id);
+    final problem = series.check(day: _day, minute: minute, value: value, number: number, over: over, skip: id);
     if (problem != null) {
-      final way = await _ask('${m.label}: Stand passt nicht', problem, [('fix', 'Korrigieren'), ('swap', 'Zähler wurde gewechselt'), ('over', 'Zähler ist übergelaufen')]);
+      final answer = await _ask('${m.label}: Stand passt nicht', problem, [('fix', 'Korrigieren'), ('swap', 'Zähler wurde gewechselt'), ('over', 'Zähler ist übergelaufen')]);
       if (!mounted) return null;
-      if (way == 'over') {
+      if (answer == 'over') {
         over = true;
         if (series.settings.digits == 0) {
-          final before = series.readings.lastWhere((r) => r.number == number && r.day.isBefore(_day), orElse: () => series.readings.first);
+          final before = series.readings.lastWhere((r) => r.day.isBefore(_day), orElse: () => series.readings.first);
           await widget.repo.saveMeterSettings(
             m,
             MeterSettings(digits: before.value.floor().toString().length, yellow: series.settings.yellow, red: series.settings.red, trivial: series.settings.trivial),
           );
         }
-      } else if (way == 'swap') {
+      } else if (answer == 'swap') {
         final swap = await showSwapDialog(context, m, day: _day, askNumber: true);
         if (swap == null) return null;
-        number = swap.number.isEmpty ? 'Zähler ${state.swaps(m).length + 2}' : swap.number;
-        await widget.repo.saveSwap(m, number, swap.swap);
+        way = 'swap';
+        swapped = swap.swap;
+        number = swap.number.isEmpty || swap.number == current ? 'Zähler ${state.swaps(m).length + 2}' : swap.number;
       } else {
         return null;
       }
-    } else if (series.suspicious(day: _day, minute: _minute, value: value, number: number)) {
-      final way = await _ask(
+    } else if (series.suspicious(day: _day, minute: minute, value: value, number: number)) {
+      final answer = await _ask(
         'Stimmt der Stand?',
         '${m.label}: ${usageNumber(value)} ${m.unit} bedeutet mehr als den dreifachen Verbrauch je Tag im Vergleich.',
         [('fix', 'Korrigieren'), ('yes', 'Stimmt so')],
       );
-      if (way != 'yes') return null;
+      if (answer != 'yes') return null;
+    }
+
+    // Erst jetzt wird geschrieben: ein Abbruch oben ändert nichts.
+    final time = usageTime(_day, minute);
+    if (way == 'swap') {
+      var old = current;
+      if (old.isEmpty) {
+        // Ohne alte Nummer wäre der Wechsel nicht erkennbar.
+        old = 'Zähler ${state.swaps(m).length + 1}';
+        await widget.repo.renumber(m, '', old, before: time);
+      }
+      // Spätere Ablesungen gehören schon zum neuen Zähler.
+      await widget.repo.renumber(m, old, number, from: time);
+      await widget.repo.saveSwap(m, number, swapped!);
+    } else if (way == 'fix') {
+      await widget.repo.renumber(m, current, typed);
+      number = typed;
     }
     return Reading(
       id: id,
       meter: m,
       day: _day,
-      minute: _minute,
+      minute: minute,
       value: value,
       note: _notes[m]!.text.trim(),
       number: number,
@@ -258,6 +332,12 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
         return;
       }
       wanted[m] = v;
+    }
+    for (final m in _meters) {
+      if (!wanted.containsKey(m) && _newNumber(m).isNotEmpty) {
+        _snack('${m.label}: Zur neuen Zählernummer fehlt der Stand. Nur die Nummer nachtragen geht über die Karte der Zählerart.');
+        return;
+      }
     }
     if (wanted.isEmpty) {
       _snack('Trage mindestens einen Stand ein.');
@@ -285,6 +365,7 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
         _values[r.meter]!.clear();
         _notes[r.meter]!.clear();
         _photos[r.meter] = [];
+        _numbers[r.meter]!.text = _filled[r.meter] = r.number;
       }
       _remember();
       await _showResults(saved);
@@ -378,6 +459,13 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
                   ],
                 ),
               ),
+            TextField(
+              key: Key('usage-number-${m.name}'),
+              controller: _numbers[m],
+              contextMenuBuilder: federContextMenu,
+              decoration: const InputDecoration(labelText: 'Zählernummer', helperText: 'Neuer Zähler? Die neue Nummer hier eintragen.'),
+              onChanged: (_) => _remember(),
+            ),
             TextField(
               controller: _notes[m],
               contextMenuBuilder: federContextMenu,
