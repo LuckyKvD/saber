@@ -130,6 +130,9 @@ void main() {
       ..x = 860
       ..y = 200
       ..vx = 400;
+    core
+      ..x = 860
+      ..y = 230;
     g.step(TlInput()..x = 1);
     for (var i = 0; i < 20 && g.phase == TlPhase.flying; i++) {
       g.step(TlInput()..x = 1);

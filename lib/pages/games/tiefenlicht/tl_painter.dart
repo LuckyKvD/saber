@@ -1,7 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart' show Colors;
-import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
