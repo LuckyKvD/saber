@@ -186,7 +186,7 @@ void main() {
       ..x = 300
       ..y = 60
       ..vx = 500;
-    fly(g, 0.6, x: 1);
+    fly(g, 1.4, x: 1);
     expect(g.phase, TlPhase.over);
   });
 
