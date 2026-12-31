@@ -2979,3 +2979,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Pyrojet: Power-Ups sind bei jedem Flug neu verteilt.
 - Favoriten: Auf dem Telefon steht „Alle Apps“ vorn.
 - Dock unten: Ist die erste Seite voll, zeigt Wischen nach links eine zweite Reihe für weitere Apps (auf allen Geräten, zwei Punkte zeigen die Seite).
+- Wetter-Widget (eine Zeile): keine Lücke mehr neben „heute“, je nach Breite drei bis sieben Vorhersagetage.

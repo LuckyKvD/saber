@@ -486,7 +486,11 @@ class _DashWetterCardState extends State<DashWetterCard> {
         final warn = currentHomeWarn();
         final theme = Theme.of(context);
         final small = widget.size.compact;
-        if (widget.size.tiny) return _tiny(context, theme, now, cur, days, f.day(today), warn == null ? '' : warnSymbols(warn));
+        if (widget.size.tiny) {
+          // Die kleine Form zeigt so viele Tage, wie nebeneinander passen.
+          final ahead = [for (var i = 1; i <= 7; i++) f.day(DateTime(today.year, today.month, today.day + i))].whereType<WxDay>().toList();
+          return _tiny(context, theme, now, cur, ahead, f.day(today), warn == null ? '' : warnSymbols(warn));
+        }
         final head = Row(
           children: [
             Text(cur.emoji, style: TextStyle(fontSize: small ? 30 : 52)),
@@ -553,7 +557,8 @@ class _DashWetterCardState extends State<DashWetterCard> {
     );
   }
 
-  /// Eine Zeile hoch (wie das Akku-Widget): heute und die nächsten drei Tage ganz klein; Antippen öffnet das große Fenster.
+  /// Eine Zeile hoch (wie das Akku-Widget): heute und die nächsten Tage ganz klein, je breiter desto mehr
+  /// (drei bis sieben); Antippen öffnet das große Fenster.
   Widget _tiny(BuildContext context, ThemeData theme, DateTime now, WxPoint cur, List<WxDay> days, WxDay? today, String warnText) {
     const tiny = TextStyle(fontSize: 10, height: 1.1);
     Widget cell(Widget child) => Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: child));
@@ -566,10 +571,12 @@ class _DashWetterCardState extends State<DashWetterCard> {
         onTap: () => showWeatherDetail(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Row(
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
             children: [
-              Expanded(
-                flex: 3,
+              // „Heute“ bekommt nur, was es braucht; der Rest gehört den Tagen.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.36),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -592,7 +599,8 @@ class _DashWetterCardState extends State<DashWetterCard> {
                   ),
                 ),
               ),
-              for (final d in days)
+              const SizedBox(width: 6),
+              for (final d in days.take(dashTinyDays(box.maxWidth)))
                 cell(
                   Column(
                     mainAxisSize: MainAxisSize.min,
@@ -606,11 +614,15 @@ class _DashWetterCardState extends State<DashWetterCard> {
                 ),
             ],
           ),
+          ),
         ),
       ),
     );
   }
 }
+
+/// Wie viele Vorhersagetage neben „Heute“ in [width] passen.
+int dashTinyDays(double width) => ((width - 84) / 44).floor().clamp(3, 7);
 
 // =================================================================== Wechsel
 
