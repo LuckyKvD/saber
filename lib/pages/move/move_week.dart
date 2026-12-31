@@ -5,6 +5,7 @@ import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/default_targets.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/health_rest.dart';
 import 'package:saber/data/move/calendar_busy.dart';
 import 'package:saber/data/move/gap_finder.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -334,6 +335,7 @@ class _MoveWeekViewState extends State<MoveWeekView> {
             if (data.steps case final s?) Chip(label: Text('Schritte heute: ${s.steps} von ${s.goal}')),
           ],
         ),
+        if (restHint(repo.state, data.input.now) case final hint?) Card(child: ListTile(key: const Key('move-rest'), leading: const Text('🛌', style: TextStyle(fontSize: 28)), title: Text(hint))),
         ..._next(theme, data),
         for (final (goal, w) in data.ask)
           Card(
@@ -383,7 +385,8 @@ class _MoveWeekViewState extends State<MoveWeekView> {
               ),
             ),
           ),
-        if (_step(data) case final step?) ListTile(leading: const Icon(Icons.directions_walk), title: Text(step.reason), subtitle: const Text('Für das Schrittziel, ohne Termin.')),
+        if (restHint(repo.state, data.input.now) == null)
+          if (_step(data) case final step?) ListTile(leading: const Icon(Icons.directions_walk), title: Text(step.reason), subtitle: const Text('Für das Schrittziel, ohne Termin.')),
         for (final day in data.input.week)
           if (!day.isBefore(DateTime(data.input.now.year, data.input.now.month, data.input.now.day))) ..._day(theme, data, day),
       ],

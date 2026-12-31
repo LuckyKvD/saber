@@ -8,6 +8,7 @@ import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/health_records.dart';
+import 'package:saber/data/move/health_rest.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/prefs.dart';
@@ -41,6 +42,8 @@ abstract class HealthCoach {
       'Schließe mit einem Satz, der Mut macht. Beschönige nichts: Liegt ein Wert außerhalb üblicher Bereiche, sag es klar und ruhig und rate zum Arzt. '
       'Stelle keine Diagnose und ändere keine Medikamente; mögliche Einflüsse von Erkrankungen oder Medikamenten nenne nur als Frage für den Arzt oder die Apotheke. '
       'Zu Terminen gilt nur die Zeile „Termine“; nenne keine anderen als überfällig oder offen. '
+      'Ruhe gehört zum Training: Nach mehreren aktiven Tagen in Folge oder bei schlechtem Schlaf oder Befinden empfiehl ausdrücklich einen Ruhetag statt eines weiteren Spaziergangs. '
+      'Hinweise und Wünsche der Person arbeitest du ein, soweit sie der Gesundheit nicht schaden. '
       'Erfinde keine Werte. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
 
   /// Alles, was in die Gesamtbeurteilung geht.
@@ -52,6 +55,7 @@ abstract class HealthCoach {
     final table = labTable(findings);
     return [
       ..._about(repo, now),
+      ...restAndWishLines(repo.state, now),
       ...HealthRecords.lines(repo.state, now),
       if (HealthDue.report(repo.state, findings, now) case final due when due.isNotEmpty)
         'Termine (verbindlicher Stand): ${due.map((d) => '${d.title}: ${d.status(now)}').join('; ')}',

@@ -9,6 +9,7 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/move/coach_card.dart';
 import 'package:saber/pages/move/health_page.dart';
 import 'package:saber/pages/move/move_setup.dart';
 import 'package:saber/pages/move/move_sources.dart';
@@ -72,6 +73,7 @@ class _MovePageState extends State<MovePage> {
         padding: const EdgeInsets.all(12),
         children: [
           if (repo.error case final e?) Card(child: ListTile(leading: const Icon(Icons.error_outline), title: Text(e))),
+          CoachCard(repo: repo, sources: widget.sources),
           Wrap(
             spacing: 8,
             runSpacing: 8,

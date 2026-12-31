@@ -2935,6 +2935,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Einstellungen → Startbildschirm → „Schwebende Fenster“: je Fenster ein Schalter für seinen Knopf (Dock und schwebend).
   Ein abgeschaltetes Fenster wird geschlossen, sein Platz im Dock steht für Apps zur Verfügung.
+- Gesundheit: Karte „Dein Coach“ ganz oben mit Rückfrage und „Wochenplan neu“. Nach fünf vollen Tagen in Folge mit
+  erreichtem Schrittziel (ohne Ziel: 10.000) empfiehlt Feder einen Ruhetag (Karte, Wochenansicht, Briefing, KI).
+  Was in der Rückfrage geschrieben wird, gilt 60 Tage als Hinweis für die KI und ist einzeln löschbar.
 
 ## 2.18.2
 

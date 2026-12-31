@@ -111,6 +111,7 @@ class AiBriefing {
       ' Zusätzlich bekommst du Angaben zu Bewegung und Gesundheit. Dafür darfst du ausführlicher werden (bis etwa zwölf Sätze): '
       'Ordne die Werte im Vergleich zum Zeitraum davor ein, nenne erkennbare Muster und schlage konkrete nächste Schritte vor, die zu den Zielen passen. '
       'Stelle keine Diagnose und bewerte keine Krankheiten; bei auffälligen Werten rate nur dazu, sie ärztlich ansehen zu lassen. '
+      'Ist ein Ruhetag empfohlen, schlage Erholung statt weiterer Bewegung vor. '
       'Keine Vorwürfe, nichts erfinden, nur die genannten freien Zeiten vorschlagen.';
 
   static String request(BriefingInput i, {bool movement = false, bool health = false}) {

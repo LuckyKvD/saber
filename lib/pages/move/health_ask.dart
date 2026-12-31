@@ -11,10 +11,18 @@ const healthAskSystem =
     'Stelle keine Diagnose, ändere keine Medikamente, erfinde nichts und nenne, wann man damit in die Praxis oder den Notruf wählen sollte.';
 
 /// Fragen zu einem Bericht. Der Verlauf lebt nur, solange das Fenster offen ist.
-Future<void> showHealthAsk(BuildContext context, String title, Future<String> Function() report) => showDialog<void>(
+Future<void> showHealthAsk(
+  BuildContext context,
+  String title,
+  Future<String> Function() report, {
+  String system = healthAskSystem,
+  String? hint,
+  String? info,
+  Future<void> Function(String text)? onSent,
+}) => showDialog<void>(
   context: context,
   useRootNavigator: false,
-  builder: (_) => HealthAskDialog(title: title, report: report),
+  builder: (_) => HealthAskDialog(title: title, report: report, system: system, hint: hint, info: info, onSent: onSent),
 );
 
 Widget healthAskButton(BuildContext context, Future<String> Function() report) => TextButton.icon(
@@ -25,9 +33,12 @@ Widget healthAskButton(BuildContext context, Future<String> Function() report) =
 );
 
 class HealthAskDialog extends StatefulWidget {
-  const HealthAskDialog({super.key, required this.title, required this.report});
+  const HealthAskDialog({super.key, required this.title, required this.report, this.system = healthAskSystem, this.hint, this.info, this.onSent});
   final String title;
   final Future<String> Function() report;
+  final String system;
+  final String? hint, info;
+  final Future<void> Function(String text)? onSent;
 
   @override
   State<HealthAskDialog> createState() => _HealthAskDialogState();
@@ -48,6 +59,9 @@ class _HealthAskDialogState extends State<HealthAskDialog> {
   Future<void> _send() async {
     final question = _input.text.trim();
     if (question.isEmpty || _busy) return;
+    // Zuerst merken: der Hinweis bleibt auch dann, wenn die KI nicht antwortet.
+    await widget.onSent?.call(question);
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -56,7 +70,7 @@ class _HealthAskDialogState extends State<HealthAskDialog> {
     try {
       _report ??= await widget.report();
       answer = (await HealthCoach.ask(
-        healthAskSystem,
+        widget.system,
         [
           'Bericht:',
           _report!,
@@ -92,7 +106,7 @@ class _HealthAskDialogState extends State<HealthAskDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              AiClient.configured ? 'Jede Frage schickt den Bericht an ${AiClient.provider.label}. Gespeichert wird nichts.' : 'Dafür fehlt ein KI-Schlüssel (Einstellungen → KI).',
+              widget.info ?? (AiClient.configured ? 'Jede Frage schickt den Bericht an ${AiClient.provider.label}. Gespeichert wird nichts.' : 'Dafür fehlt ein KI-Schlüssel (Einstellungen → KI).'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             for (final (q, a) in _turns) ...[
@@ -112,7 +126,7 @@ class _HealthAskDialogState extends State<HealthAskDialog> {
               contextMenuBuilder: federContextMenu,
               minLines: 1,
               maxLines: 4,
-              decoration: const InputDecoration(hintText: 'z. B. Was bedeutet der Befund zur P-Welle?'),
+              decoration: InputDecoration(hintText: widget.hint ?? 'z. B. Was bedeutet der Befund zur P-Welle?'),
               onSubmitted: (_) => _send(),
             ),
           ],

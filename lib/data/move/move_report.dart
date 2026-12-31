@@ -2,6 +2,7 @@ import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/move/calendar_busy.dart';
 import 'package:saber/data/move/gap_finder.dart';
 import 'package:saber/data/move/move_config.dart';
+import 'package:saber/data/move/health_rest.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_state.dart';
 
@@ -70,6 +71,9 @@ MoveReport buildMoveReport({
 
   final steps = health.stepsOn(today);
   if (range == BriefingRange.day && steps != null) row('👣', 'Schritte heute bisher: $steps von $stepsGoal');
+  if (range == BriefingRange.day) {
+    if (restHint(state, now) case final hint?) row('🛌', hint);
+  }
   for (final p in plans) {
     row('🎯', '${p.goal.name}: ${p.done} von ${p.goal.perWeek} diese Woche${p.planned > 0 ? ', ${p.planned} geplant' : ''}');
     if (p.message != null) row('', '${p.goal.name}: ${p.message}');
