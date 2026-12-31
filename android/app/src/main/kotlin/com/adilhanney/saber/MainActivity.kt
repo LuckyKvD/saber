@@ -143,6 +143,7 @@ class MainActivity: FlutterFragmentActivity() {
 
     // Pyrojet: Hintergrundmusik (Schleife) und Controller-Rüttler
     private var musicPlayer: android.media.MediaPlayer? = null
+    private val tlMusic = TlMusic()
     private var musicWanted = false
 
     private fun registerPyroChannels(engine: FlutterEngine) {
@@ -726,6 +727,7 @@ class MainActivity: FlutterFragmentActivity() {
         gameVoice.register(flutterEngine)
         registerPyroChannels(flutterEngine)
         registerStickChannel(flutterEngine)
+        tlMusic.register(flutterEngine)
         extFile.register(flutterEngine)
         health.register(flutterEngine)
         secondScreen.register(flutterEngine)
@@ -1197,6 +1199,7 @@ class MainActivity: FlutterFragmentActivity() {
         gameVoice.shutdown()
         musicPlayer?.release()
         musicPlayer = null
+        tlMusic.stop()
         watchdog.dispose()
         launcher.dispose()
         widgetHost.dispose()

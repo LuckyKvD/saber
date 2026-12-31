@@ -9,6 +9,7 @@ import 'package:saber/data/games/tiefenlicht/tl_campaign.dart';
 import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
+import 'package:saber/data/games/tiefenlicht/tl_music.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_page.dart';
@@ -363,6 +364,17 @@ void main() {
     for (var i = 0; i < tlStages.length; i++) {
       expect(TlLevel.parse('k', File(tlAsset(i)).readAsStringSync()).depots, isNotEmpty, reason: 'Level ${i + 1}');
     }
+  });
+
+  test('Musik: Titelnummer aus dem Namen, fehlende Plätze werden ersetzt', () {
+    expect(TlMusic.numberFrom('Titel 1 Tiefenlicht.mp3'), 1);
+    expect(TlMusic.numberFrom('titel_11.m4a'), 11);
+    expect(TlMusic.numberFrom('Titel 12.mp3'), isNull);
+    expect(TlMusic.numberFrom('Lied 3.mp3'), isNull);
+    expect(TlMusic.pick({1, 2, 3}, 2), 2);
+    expect(TlMusic.pick({1, 2, 3}, TlMusic.boss), isNotNull);
+    expect(TlMusic.pick({}, TlMusic.menu), isNull);
+    expect(TlMusic.level(7), 9);
   });
 
   testWidgets('Die Seite startet, zeichnet und pausiert', (t) async {

@@ -2980,3 +2980,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Favoriten: Auf dem Telefon steht „Alle Apps“ vorn.
 - Dock unten: Ist die erste Seite voll, zeigt Wischen nach links eine zweite Reihe für weitere Apps (auf allen Geräten, zwei Punkte zeigen die Seite).
 - Wetter-Widget (eine Zeile): keine Lücke mehr neben „heute“, je nach Breite drei bis sieben Vorhersagetage.
+- Tiefenlicht: eigene Musik. Dateien mit „Titel 1“ bis „Titel 11“ im Namen auswählen (1 Startmenü, 2–9 Level, 10 Endgegner, 11 Sieg); Überblendung 0–5 s, Stille am Rand wird übersprungen. Die Titel liegen verschlüsselt in `_Musik` und werden abgeglichen. Keine Musik in App oder Quelltext.

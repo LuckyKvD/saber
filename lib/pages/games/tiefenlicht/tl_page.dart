@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,8 @@ import 'package:saber/data/games/tiefenlicht/tl_campaign.dart';
 import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
+import 'package:saber/data/games/tiefenlicht/tl_music.dart';
+import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/pad_menu.dart';
@@ -54,6 +57,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   var _stage = 0, _round = 0, _carried = 0;
   var _loading = false, _counted = false;
   Map<String, GameAward> _awards = const {};
+  final _music = TlMusic();
+  var _hidden = false, _bossMet = false;
 
   /// Cheats gelten bis zum nächsten Spiel ohne sie; so ein Flug zählt und speichert nicht.
   var _god = false, _weapons = false, _cheated = false, _sheetOpen = false;
@@ -89,6 +94,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _ticker = createTicker(_onTick)..start();
     _padCheck = Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_checkPad()));
     unawaited(_load());
+    unawaited(_music.load());
     for (final (name, _) in _sounds.values) {
       unawaited(_send(_game2, 'play', {'name': name, 'volume': 0.0}));
     }
@@ -107,6 +113,16 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   Future<TlLevel> _levelFor(int stage) async => widget.level ?? TlLevel.parse(tlStages[stage].name, await rootBundle.loadString(tlAsset(stage)), dark: tlStages[stage].dark);
 
   /// Startet das Level [stage] und merkt den Anfang im automatischen Platz.
+  /// Welcher Titel gerade dran ist; der Endgegner behält seinen, sobald er einmal gesehen wurde.
+  int get _track {
+    final g = _game;
+    if (g == null || !_started) return TlMusic.menu;
+    if (g.phase == TlPhase.won) return TlMusic.victory;
+    final at = g.level.plant;
+    if (g.level.boss && at != null && (g.x - at.x).abs() < TlConfig.bossRange && (g.y - at.y).abs() < TlConfig.bossRange) _bossMet = true;
+    return g.level.boss && _bossMet ? TlMusic.boss : TlMusic.level(_stage);
+  }
+
   Future<void> _begin(int stage, {int carried = 0, int round = 0, int? diff, bool fresh = false}) async {
     if (_loading) return;
     _loading = true;
@@ -128,6 +144,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         _paused = false;
         _map = false;
         _counted = false;
+        _bossMet = false;
         _sub = _Screen.main;
         _choice = 0;
         _toast = '${stage + 1} · ${tlStages[stage].name}';
@@ -239,12 +256,21 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     unawaited(_send(_stick, 'capture', {'on': false}));
     unawaited(_send(_screen, 'keepOn', {'on': false}));
     unawaited(TlRumble.stop());
+    unawaited(_music.stop());
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _pause();
+    _hidden = state != AppLifecycleState.resumed;
+    if (_hidden) {
+      _pause();
+      // Im Hintergrund zeichnet nichts mehr, also sofort anhalten.
+      unawaited(_music.show(_track, paused: true));
+    } else {
+      // Ein Abgleich kann inzwischen Titel gebracht haben.
+      unawaited(_music.load());
+    }
   }
 
   Future<void> _checkPad() async {
@@ -449,6 +475,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   void _onTick(Duration now) {
     final dt = _last == Duration.zero ? 0.0 : min(0.05, (now - _last).inMicroseconds / 1e6);
     _last = now;
+    // Auch auf dem Titelbild, wo noch nichts simuliert wird.
+    unawaited(_music.show(_track, paused: _hidden || (_started && _paused)));
     final game = _game, scene = _scene;
     if (game == null || scene == null || dt == 0) return;
     if (!_menu) {
@@ -519,13 +547,45 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _focus.requestFocus();
   }
 
-  Future<void> _settings() {
+  Future<void> _settings() async {
+    var choose = false, remove = false, sure = false;
+    await _music.load();
+    if (!mounted) return;
     String onOff(bool v) => v ? 'an' : 'aus';
     PadRow toggle(String id, String label, bool value, ValueChanged<bool> set) => PadRow(id, '$label: ${onOff(value)}', onStep: (_) => set(!value));
     PadRow scale(String id, String label, double value, double from, double to, double by, ValueChanged<double> set) =>
         PadRow(id, '$label: ${(value * 100).round()} %', onStep: (d) => set((value + d * by).clamp(from, to)), onSelect: () => set(value + by > to + 0.001 ? from : min(to, value + by)));
     const rumble = ['Aus', 'Schwach', 'Normal', 'Stark'];
-    return _sheet('Einstellungen', () => [
+    void leave(VoidCallback mark) {
+      mark();
+      Navigator.of(context).pop();
+    }
+
+    await _sheet('Einstellungen', () => [
+      toggle('tl-music', 'Musik', stows.tlMusic.value, (v) => stows.tlMusic.value = v),
+      scale('tl-music-vol', 'Lautstärke Musik', stows.tlMusicVol.value, 0, 1, 0.1, (v) {
+        stows.tlMusicVol.value = v;
+        unawaited(_music.settings());
+      }),
+      PadRow('tl-fade', 'Überblendung: ${stows.tlFade.value.toStringAsFixed(1)} s', onStep: (d) {
+        stows.tlFade.value = (stows.tlFade.value + d * 0.5).clamp(0.0, 5.0);
+        unawaited(_music.settings());
+      }, onSelect: () {
+        stows.tlFade.value = stows.tlFade.value >= 5 ? 0 : stows.tlFade.value + 0.5;
+        unawaited(_music.settings());
+      }),
+      PadRow('tl-music-pick', 'Musik auswählen (${_music.have.length} von ${TlMusic.count} vorhanden)', onSelect: () => leave(() => choose = true)),
+      if (_music.have.isNotEmpty && _music.have.length < TlMusic.count)
+        PadRow('tl-music-missing', 'Fehlt: ${[for (var n = 1; n <= TlMusic.count; n++) if (!_music.have.contains(n)) '$n (${TlMusic.slotName(n)})'].join(', ')}'),
+      if (_music.have.isNotEmpty) PadRow('tl-music-sync', _musicSync()),
+      if (_music.have.isNotEmpty)
+        PadRow('tl-music-remove', sure ? 'Wirklich auf allen Geräten entfernen? Noch einmal A' : 'Musik entfernen', onSelect: () {
+          if (sure) {
+            leave(() => remove = true);
+          } else {
+            sure = true;
+          }
+        }),
       PadRow('tl-rumble', 'Rüttler: ${rumble[stows.tlRumble.value.clamp(0, 3)]}', onStep: (d) {
         stows.tlRumble.value = (stows.tlRumble.value + d) % rumble.length;
         unawaited(TlRumble.play('bomb'));
@@ -540,6 +600,52 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
       scale('tl-size', 'Größe der Touch-Knöpfe', stows.tlPadSize.value, 0.7, 1.5, 0.1, (v) => stows.tlPadSize.value = v),
       scale('tl-alpha', 'Deckkraft der Touch-Knöpfe', stows.tlPadAlpha.value, 0.2, 1, 0.1, (v) => stows.tlPadAlpha.value = v),
     ]);
+    if (!mounted) return;
+    if (remove) {
+      await _music.removeAll();
+    } else if (choose) {
+      await _chooseMusic();
+    } else {
+      return;
+    }
+    if (mounted) await _settings();
+  }
+
+  /// Stand des Abgleichs je Titel.
+  String _musicSync() {
+    if (!stows.loggedIn) return 'Abgleich: nicht angemeldet, Titel nur auf diesem Gerät';
+    final waiting = {
+      for (final f in [...syncer.uploader.pending, ...syncer.downloader.pending]) (f as SaberSyncFile).relativeLocalPath,
+    };
+    final broken = stows.fileSyncCorruptFiles.value;
+    final open = <String>[], failed = <String>[];
+    var done = 0;
+    for (final n in _music.have.toList()..sort()) {
+      final path = '${TlMusic.folder}/${TlMusic.fileOf(n)}';
+      if (broken.contains(path)) {
+        failed.add('$n');
+      } else if (waiting.contains(path)) {
+        open.add('$n');
+      } else {
+        done++;
+      }
+    }
+    return ['Abgleich: $done abgeglichen', if (open.isNotEmpty) 'wartet: ${open.join(', ')}', if (failed.isNotEmpty) 'Fehler: ${failed.join(', ')}'].join(' · ');
+  }
+
+  /// Dateien wie „Titel 1 Tiefenlicht“ wählen; die Zahl bestimmt den Platz.
+  Future<void> _chooseMusic() async {
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      if (picked == null || picked.isEmpty) return;
+      final result = await _music.add([for (final f in picked) if (f.path != null) (f.name, f.path!)]);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('${result.added} Titel übernommen${result.skipped > 0 ? ', ${result.skipped} passen nicht (erwartet: „Titel 1“ bis „Titel 11“ im Namen)' : ''}.')),
+      );
+    } catch (_) {
+      // Auswahl abgebrochen oder nicht lesbar.
+    }
   }
 
   /// Beide Sticks gedrückt: unverletzlich, alle Waffen, Levelsprung.
