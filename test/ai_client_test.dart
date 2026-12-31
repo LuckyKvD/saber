@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/ai/ai_client.dart';
 
 void main() {
+  setUpAll(FlavorConfig.setupFromEnvironment);
   test('Antworten der drei Anbieter werden gelesen', () {
     expect(
       AiClient.parseResponse(

@@ -46,7 +46,7 @@ void main() {
 
   test('Nach fünf Tagen mit erreichtem Schrittziel gibt es einen Ruhetag', () async {
     final now = DateTime(2030, 1, 7, 9);
-    Future<void> steps(int day, int v) => repo.set(MoveHealth.key(DateTime(2030, 1, day), 'steps', 'aaaa', 'uhr'), v);
+    Future<void> steps(int day, int v) => repo.set(MoveHealth.key(moveDateKey(DateTime(2030, 1, day)), 'steps', 'aaaa', 'uhr'), v);
     for (var d = 3; d <= 6; d++) {
       await steps(d, 11000);
     }
