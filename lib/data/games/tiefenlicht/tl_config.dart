@@ -70,4 +70,29 @@ abstract final class TlConfig {
   static const plantRadius = 22.0;
   static const plantHits = 14;
   static const escapeSeconds = 120.0;
+
+  // Endgegner: Größe, Treffer, Reichweite, Vorwarnung und Pause.
+  static const bossRadius = 30.0;
+  static const bossHits = 36;
+  static const bossRange = 320.0;
+  static const bossPause = 2.4;
+
+  // Tropfsteine: Zittern vor dem Fall, Fallbeschleunigung, Schaden.
+  static const dripShake = 0.35;
+  static const dripGravity = 420.0;
+  static const dripDamage = 40.0;
+
+  // Windkamine: Beschleunigung, schwächer als der eigene Schub.
+  static const wind = 260.0;
+
+  // Hebewerk: ein Takt und wie lange das Tor darin zu ist.
+  static const gateCycle = 5.5;
+  static const gateClosed = 2.0;
+  static const gateWarn = 0.8;
+
+  // Sporenpilze: Wolke, Takt und Schaden je Sekunde.
+  static const sporeRadius = 55.0;
+  static const sporeCycle = 5.0;
+  static const sporeActive = 2.5;
+  static const sporeDamage = 16.0;
 }

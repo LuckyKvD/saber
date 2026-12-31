@@ -57,8 +57,9 @@ class _GamesPageState extends State<GamesPage> {
   Future<void> _award() async {
     final got = await GameAwards.check();
     if (!mounted || got.isEmpty) return;
-    _later.addAll(got.where((t) => t.trophy.id.startsWith('g_pyro')));
-    final now = [...got.where((t) => !t.trophy.id.startsWith('g_pyro'))];
+    bool flying(GameTrophy t) => t.trophy.id.startsWith('g_pyro') || t.trophy.id.startsWith('g_tl_');
+    _later.addAll(got.where(flying));
+    final now = [...got.where((t) => !flying(t))];
     if (ModalRoute.of(context)?.isCurrent ?? false) {
       now.addAll(_later);
       _later.clear();
@@ -151,7 +152,7 @@ class _GamesPageState extends State<GamesPage> {
             'schebulon': tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const DockQuiet(child: SchebulonPage())),
             'backgammon': tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const DockQuiet(child: BackgammonPage())),
             'pyrojet': tile('pyrojet', GameIconKind.pyrojet, 'Pyrojet', 'Flugspiel im Stil der 80er', const Color(0xFFD84315), const Color(0xFF6D1B00), () => const DockQuiet(child: PyrojetPage())),
-            'tiefenlicht': tile('tiefenlicht', GameIconKind.tiefenlicht, 'Tiefenlicht', 'Höhlenflug mit Seilwinde', const Color(0xFF00695C), const Color(0xFF062F35), () => const DockQuiet(child: TiefenlichtPage())),
+            'tiefenlicht': tile('tiefenlicht', GameIconKind.tiefenlicht, 'Tiefenlicht', 'Retten in der Tiefe', const Color(0xFF00695C), const Color(0xFF062F35), () => const DockQuiet(child: TiefenlichtPage())),
           };
           final order = applyOrder(tiles.keys.toList(), stows.gameOrder.value);
           return SingleChildScrollView(

@@ -135,7 +135,10 @@ class TlPainter extends CustomPainter {
     canvas.translate(-ox, -oy);
     _rock(canvas, view);
     _barriers(canvas, view);
+    _wind(canvas, view);
+    _gates(canvas, view);
     _places(canvas);
+    _hazards(canvas);
     _people(canvas);
     _foes(canvas);
     _powers(canvas);
@@ -146,6 +149,7 @@ class TlPainter extends CustomPainter {
         canvas.drawCircle(Offset(game.x, game.y), 24, Paint()..color = const Color(0xCC9B7CFF)..style = PaintingStyle.stroke..strokeWidth = 2.5);
       }
     }
+    if (game.level.dark) _darkness(canvas, view, ox, oy);
     final paint = Paint();
     for (final s in scene.sparks) {
       if (s.life > 0) canvas.drawCircle(Offset(s.x, s.y), 1.8, paint..color = s.color.withValues(alpha: s.color.a * min(1, s.life * 2)));
@@ -226,6 +230,106 @@ class TlPainter extends CustomPainter {
     }
   }
 
+  /// Alle sichtbaren Kacheln.
+  Iterable<(int, int)> _tiles(Size view) sync* {
+    const t = TlConfig.tile;
+    for (var y = (scene.camY / t).floor() - 1; y <= ((scene.camY + view.height) / t).floor() + 1; y++) {
+      for (var x = (scene.camX / t).floor() - 1; x <= ((scene.camX + view.width) / t).floor() + 1; x++) {
+        yield (x, y);
+      }
+    }
+  }
+
+  /// Windkamine: wandernde Striche in Windrichtung.
+  void _wind(Canvas canvas, Size view) {
+    const t = TlConfig.tile;
+    final line = Paint()
+      ..color = const Color(0x77E8FFFF)
+      ..strokeWidth = 2;
+    for (final (x, y) in _tiles(view)) {
+      final dir = game.level.windAt((x + 0.5) * t, (y + 0.5) * t);
+      if (dir == 0) continue;
+      final k = (scene.clock * 1.6 + x * 0.37 + y * 0.21) % 1;
+      final from = Offset((x + 0.2 + (x * 7 % 3) * 0.3) * t, (y + (dir > 0 ? k : 1 - k)) * t);
+      canvas.drawLine(from, from.translate(0, dir * 9.0), line);
+    }
+  }
+
+  /// Hebetore: unten geschlossen, oben offen; vor dem Schließen blinken sie.
+  void _gates(Canvas canvas, Size view) {
+    const t = TlConfig.tile;
+    final warn = game.gateWarning && (scene.clock * 8).floor().isEven;
+    for (final (x, y) in _tiles(view)) {
+      if (!game.level.gateTile(x, y)) continue;
+      final rect = Rect.fromLTWH(x * t + 3, y * t, t - 6, t);
+      if (game.level.gatesClosed) {
+        canvas
+          ..drawRect(rect, Paint()..color = const Color(0xFF7D8793))
+          ..drawRect(Rect.fromLTWH(x * t + 3, y * t + t / 2 - 2, t - 6, 4), Paint()..color = const Color(0xFF3B424A));
+      } else {
+        canvas.drawRect(rect, Paint()..color = warn ? const Color(0x88FF5A3C) : const Color(0x22C8D2DC));
+      }
+    }
+  }
+
+  void _hazards(Canvas canvas) {
+    final stone = Paint()..color = const Color(0xFFCBB89A);
+    for (final d in game.drips) {
+      if (d.gone) continue;
+      final x = d.x + (d.shake > 0 ? sin(scene.clock * 70) * 2.5 : 0);
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - 7, d.y - 10)
+          ..lineTo(x + 7, d.y - 10)
+          ..lineTo(x, d.y + 13)
+          ..close(),
+        stone,
+      );
+    }
+    for (final q in game.spores) {
+      if (!q.alive) continue;
+      final at = Offset(q.x, q.y);
+      canvas
+        ..drawRect(Rect.fromLTWH(at.dx - 3, at.dy - 4, 6, 12), Paint()..color = const Color(0xFFE8DCC0))
+        ..drawArc(Rect.fromCircle(center: at.translate(0, -3), radius: 11), pi, pi, true, Paint()..color = const Color(0xFF9C4FB8));
+      if (game.sporing) {
+        final centre = at.translate(0, -26);
+        canvas.drawCircle(centre, TlConfig.sporeRadius, _glow(centre, TlConfig.sporeRadius, const Color(0x99C86BE0)));
+        for (var i = 0; i < 10; i++) {
+          final a = i * 2.4 + scene.clock, r = (i * 13 + scene.clock * 20) % TlConfig.sporeRadius;
+          canvas.drawCircle(centre.translate(cos(a) * r, sin(a) * r), 2, Paint()..color = const Color(0xCCF0B8FF));
+        }
+      }
+    }
+  }
+
+  /// Dunkelheit unter der Erde: nur Scheinwerfer und Leuchtendes schneiden Löcher hinein.
+  void _darkness(Canvas canvas, Size view, double ox, double oy) {
+    final area = Rect.fromLTRB(ox - 8, max(oy - 8, TlConfig.ghostDepth - 5 * TlConfig.tile), ox + view.width + 8, oy + view.height + 8);
+    if (area.height <= 0) return;
+    canvas
+      ..saveLayer(area, Paint())
+      ..drawRect(area, Paint()..color = const Color(0xF2030608));
+    final cut = Paint()..blendMode = BlendMode.dstOut;
+    void hole(Offset at, double r, [double strength = 1]) =>
+        canvas.drawCircle(at, r, cut..shader = RadialGradient(colors: [Color.fromRGBO(0, 0, 0, strength), const Color(0x00000000)], stops: const [0.5, 1]).createShader(Rect.fromCircle(center: at, radius: r)));
+    final me = Offset(game.x, game.y);
+    hole(me, 90);
+    for (var i = 1; i <= 3; i++) {
+      hole(me.translate(game.facing * 62.0 * i, 0), 42.0 + i * 12, 0.95);
+    }
+    for (final pad in game.level.pads) {
+      hole(Offset(pad.x, pad.y - 8), 60, 0.85);
+    }
+    for (final s in game.enemyShots) {
+      hole(Offset(s.x, s.y), 22);
+    }
+    for (final s in game.shots) {
+      hole(Offset(s.x, s.y), 30, 0.9);
+    }
+    canvas.restore();
+  }
+
   /// Tankstationen mit Zapfsäule, die Basis mit eigener Farbe.
   void _places(Canvas canvas) {
     final level = game.level;
@@ -239,7 +343,7 @@ class TlPainter extends CustomPainter {
         ..drawRect(Rect.fromLTWH(at.dx + 26, at.dy - 22, 12, 21), Paint()..color = const Color(0xFFD14545))
         ..drawRect(Rect.fromLTWH(at.dx + 28, at.dy - 19, 8, 6), Paint()..color = used ? const Color(0xFF8CFF9A) : const Color(0xFFFFFFFF));
     }
-    if (level.plant case final plant?) _plant(canvas, Offset(plant.x, plant.y));
+    if (level.plant case final plant?) level.boss ? _bossBody(canvas, Offset(plant.x, plant.y)) : _plant(canvas, Offset(plant.x, plant.y));
   }
 
   /// Die Bohranlage: Gestell mit drehendem Rad; der Schild verschwindet, wenn niemand mehr wartet.
@@ -279,6 +383,33 @@ class TlPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5,
       );
+    }
+  }
+
+  /// Der Schlund: ein Maul im Fels, das vor dem Spucken aufreißt.
+  void _bossBody(Canvas canvas, Offset at) {
+    const r = TlConfig.bossRadius;
+    if (game.plantDestroyed) {
+      canvas.drawOval(Rect.fromCenter(center: at.translate(0, r - 6), width: r * 2.4, height: 14), Paint()..color = const Color(0xFF2B1B24));
+      return;
+    }
+    final open = game.bossWarn > 0 ? 18.0 : 7 + sin(scene.clock * 3) * 3;
+    canvas
+      ..drawCircle(at, r, Paint()..color = const Color(0xFF5A2438))
+      ..drawOval(Rect.fromCenter(center: at.translate(0, 6), width: r * 1.4, height: open * 2), Paint()..color = const Color(0xFF16060C));
+    final tooth = Paint()..color = const Color(0xFFF2E8D0);
+    for (var i = -2; i <= 2; i++) {
+      final x = at.dx + i * 8;
+      canvas.drawPath(Path()..moveTo(x - 3, at.dy + 6 - open)..lineTo(x + 3, at.dy + 6 - open)..lineTo(x, at.dy + 14 - open)..close(), tooth);
+    }
+    for (final dx in const [-12.0, 12.0]) {
+      canvas.drawCircle(at.translate(dx, -16), 4.5, Paint()..color = game.bossWarn > 0 ? const Color(0xFFFFFFFF) : const Color(0xFFFFC21A));
+    }
+    canvas
+      ..drawRect(Rect.fromLTWH(at.dx - r, at.dy - r - 14, r * 2, 5), Paint()..color = const Color(0x88000000))
+      ..drawRect(Rect.fromLTWH(at.dx - r, at.dy - r - 14, r * 2 * max(0, game.plantHp) / game.plantMax, 5), Paint()..color = const Color(0xFFFF6A4A));
+    if (game.shielded) {
+      canvas.drawCircle(at, r + 10 + sin(scene.clock * 4) * 2, Paint()..color = const Color(0xCC8FE8FF)..style = PaintingStyle.stroke..strokeWidth = 2.5);
     }
   }
 

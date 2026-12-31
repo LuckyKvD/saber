@@ -7,14 +7,15 @@ typedef TlPoint = ({double x, double y});
 
 /// Eine Karte aus einer Textdatei: `#` Fels, `.` Luft, `=` Sperre (zerschießbar), `S` Basis,
 /// `P` Tankstation, `M` Verschüttete, `R` Bohranlage, `B` Geschütz, `Z` Panzer, `D` Wachkugel,
-/// `F` Flatterlinge, `N` Schwebemine.
+/// `F` Flatterlinge, `N` Schwebemine, `T` Tropfstein, `^`/`v` Auf- und Abwind, `G` Hebetor,
+/// `Q` Sporenpilz, `K` Endgegner (statt der Anlage).
 class TlLevel {
   TlLevel._(this.name, this._rows);
 
-  factory TlLevel.parse(String name, String text) {
+  factory TlLevel.parse(String name, String text, {bool dark = false}) {
     final rows = [for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()];
     if (rows.isEmpty || rows.any((r) => r.length != rows.first.length)) throw const FormatException('Karte beschädigt');
-    final level = TlLevel._(name, rows);
+    final level = TlLevel._(name, rows)..dark = dark;
     const t = TlConfig.tile;
     for (var y = 0; y < level.rows; y++) {
       for (var x = 0; x < level.cols; x++) {
@@ -31,6 +32,14 @@ class TlLevel {
             level.people.add((x: at.x, y: floor - TlConfig.personHeight / 2));
           case 'R':
             level.plant = (x: at.x, y: floor - TlConfig.plantRadius);
+          case 'K':
+            level
+              ..boss = true
+              ..plant = (x: at.x, y: floor - TlConfig.bossRadius);
+          case 'T':
+            level.drips.add((x: at.x, y: y * t + 9));
+          case 'Q':
+            level.spores.add((x: at.x, y: floor - 8));
           case 'B':
             level.turrets.add((x: at.x, y: floor - 9));
           case 'Z':
@@ -58,6 +67,16 @@ class TlLevel {
   TlPoint start = (x: 0, y: 0);
   TlPoint? plant;
 
+  /// Die Anlage ist der Endgegner.
+  bool boss = false;
+
+  /// Nur das eigene Licht und was selbst leuchtet ist zu sehen.
+  bool dark = false;
+
+  /// Stehen die Hebetore gerade unten? Setzt das Spiel nach seinem Takt.
+  bool gatesClosed = false;
+  final drips = <TlPoint>[], spores = <TlPoint>[];
+
   /// Aufsetzflächen: Mitte der Oberkante des Bodens.
   final pads = <TlPoint>[];
   final people = <TlPoint>[], turrets = <TlPoint>[], tanks = <TlPoint>[], drones = <TlPoint>[], bats = <TlPoint>[], mines = <TlPoint>[];
@@ -69,7 +88,15 @@ class TlLevel {
 
   bool rockTile(int x, int y) => _at(x, y) == '#';
   bool barrierTile(int x, int y) => _at(x, y) == '=' && !broken.contains(y * cols + x);
-  bool solidTile(int x, int y) => rockTile(x, y) || barrierTile(x, y);
+  bool gateTile(int x, int y) => _at(x, y) == 'G';
+  bool solidTile(int x, int y) => rockTile(x, y) || barrierTile(x, y) || gatesClosed && gateTile(x, y);
+
+  /// -1 Aufwind, 1 Abwind, 0 ruhig.
+  int windAt(double x, double y) => switch (_at((x / TlConfig.tile).floor(), (y / TlConfig.tile).floor())) {
+    '^' => -1,
+    'v' => 1,
+    _ => 0,
+  };
   bool solidAt(double x, double y) => solidTile((x / TlConfig.tile).floor(), (y / TlConfig.tile).floor());
 
   /// Zerstört die Sperren im Umkreis; liefert, ob eine getroffen wurde.

@@ -114,6 +114,51 @@ class PyRecord {
   }
 }
 
+/// Tiefenlicht: gezählte Flüge und Bestwerte je Level.
+class TlRecord {
+  int played = 0;
+
+  /// Wie viele Level schon geschafft sind (höchstes geschafftes, ab 1).
+  int bestLevel = 0;
+  int bestScore = 0;
+  int rescued = 0;
+  int ghosts = 0;
+
+  /// Besondere Leistungen: `noloss`, `bombs`, `lastdrop`, `boss`, `hard`.
+  final Set<String> feats = {};
+
+  /// Je Level (ab 1): höchste Punkte und kürzeste Zeit in Sekunden.
+  final Map<int, (int, int)> levels = {};
+
+  Map<String, dynamic> toMap() => {
+    'p': played,
+    'l': bestLevel,
+    'b': bestScore,
+    'r': rescued,
+    'g': ghosts,
+    'f': [...feats],
+    'v': {for (final e in levels.entries) '${e.key}': [e.value.$1, e.value.$2]},
+  };
+
+  static TlRecord fromMap(Object? o) {
+    final r = TlRecord();
+    if (o is! Map) return r;
+    r.played = _int(o['p']) ?? 0;
+    r.bestLevel = _int(o['l']) ?? 0;
+    r.bestScore = _int(o['b']) ?? 0;
+    r.rescued = _int(o['r']) ?? 0;
+    r.ghosts = _int(o['g']) ?? 0;
+    if (o['f'] is List) r.feats.addAll((o['f'] as List).whereType<String>());
+    if (o['v'] is Map) {
+      for (final e in (o['v'] as Map).entries) {
+        final k = int.tryParse('${e.key}'), v = e.value;
+        if (k != null && v is List && v.length == 2 && v.every((n) => n is int)) r.levels[k] = (v[0] as int, v[1] as int);
+      }
+    }
+    return r;
+  }
+}
+
 /// Skat aus Sicht des Menschen am Dreiertisch.
 class SkatRecord {
   int declared = 0;
@@ -179,6 +224,7 @@ class GameStats {
   MauRecord mau = MauRecord();
   SkatRecord skat = SkatRecord();
   PyRecord pyro = PyRecord();
+  TlRecord tl = TlRecord();
   final Map<String, WlRecord> duels = {};
 
   WlRecord duel(String key) => duels.putIfAbsent(key, WlRecord.new);
@@ -285,6 +331,7 @@ class GameStats {
         g.mau = MauRecord.fromMap(m['mau']);
         g.skat = SkatRecord.fromMap(m['sk']);
         g.pyro = PyRecord.fromMap(m['py']);
+        g.tl = TlRecord.fromMap(m['tl']);
         final d = m['d'];
         if (d is Map) {
           for (final e in d.entries) {
@@ -305,7 +352,18 @@ class GameStats {
     to.bestMoves = from.bestMoves;
   }
 
-  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'sk': skat.toMap(), 'py': pyro.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
+  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'sk': skat.toMap(), 'py': pyro.toMap(), 'tl': tl.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
+
+  /// Ein Tiefenlicht-Level ist geschafft ([level] ab 1).
+  void tlDone({required int level, required int score, required int seconds, required int rescued, required int ghosts, Set<String> feats = const {}}) {
+    if (level > tl.bestLevel) tl.bestLevel = level;
+    if (score > tl.bestScore) tl.bestScore = score;
+    tl.rescued += rescued;
+    tl.ghosts += ghosts;
+    tl.feats.addAll(feats);
+    final old = tl.levels[level];
+    tl.levels[level] = old == null ? (score, seconds) : (score > old.$1 ? score : old.$1, seconds < old.$2 ? seconds : old.$2);
+  }
 
   /// Ein Pyrojet-Flug ist zu Ende.
   void pyroDone({required int score, required int section, required int bases}) {

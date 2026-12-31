@@ -4,13 +4,19 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/games/game_awards.dart';
+import 'package:saber/data/games/game_stats.dart';
+import 'package:saber/data/games/game_trophies.dart';
 import 'package:saber/data/games/pyro_audio.dart';
+import 'package:saber/data/games/tiefenlicht/tl_campaign.dart';
 import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_painter.dart';
+
+enum _Screen { main, levels, slots, store, overwrite, best, trophies }
 
 class TiefenlichtPage extends StatefulWidget {
   const TiefenlichtPage({super.key, this.level});
@@ -37,6 +43,17 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   String? _pauseReason;
   Orientation? _orientation;
   Size _view = const Size(640, TlConfig.viewHeight);
+
+  /// Menüseite, gewählter Speicherplatz und was nach dem Speichern geschieht.
+  var _sub = _Screen.main;
+  var _slot = 1;
+  var _quitAfter = false;
+
+  /// Level (ab 0), Runde und Punkte der Reihe vor diesem Level.
+  var _stage = 0, _round = 0, _carried = 0;
+  var _loading = false, _counted = false;
+  Map<String, GameAward> _awards = const {};
+  final _chosen = GlobalKey();
 
   final _input = TlInput();
   final _keys = <LogicalKeyboardKey>{};
@@ -72,13 +89,108 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   }
 
   Future<void> _load() async {
-    final level = widget.level ?? TlLevel.parse('Höhlenwerk', await rootBundle.loadString('assets/tiefenlicht/level1.txt'));
+    final level = await _levelFor(0);
     if (!mounted) return;
     setState(() {
       _game = TlGame(level, difficulty: _difficulty);
       _scene = TlScene(level);
     });
     _focus.requestFocus();
+  }
+
+  Future<TlLevel> _levelFor(int stage) async => widget.level ?? TlLevel.parse(tlStages[stage].name, await rootBundle.loadString(tlAsset(stage)), dark: tlStages[stage].dark);
+
+  /// Startet das Level [stage] und merkt den Anfang im automatischen Platz.
+  Future<void> _begin(int stage, {int carried = 0, int round = 0, int? diff}) async {
+    if (_loading) return;
+    _loading = true;
+    if (diff != null) stows.tlDiff.value = diff;
+    try {
+      final level = await _levelFor(stage);
+      if (!mounted) return;
+      setState(() {
+        _stage = stage;
+        _round = round;
+        _carried = carried;
+        _game = TlGame(level, difficulty: _difficulty, round: round);
+        _scene = TlScene(level);
+        _started = true;
+        _paused = false;
+        _map = false;
+        _counted = false;
+        _sub = _Screen.main;
+        _choice = 0;
+        _toast = '${stage + 1} · ${tlStages[stage].name}';
+        _toastUntil = 3;
+      });
+      final stats = GameStats.parse(stows.gameStats.value);
+      stats.tl.played++;
+      stows.gameStats.value = stats.toJson();
+      _current.write(0);
+      _focus.requestFocus();
+    } finally {
+      _loading = false;
+    }
+  }
+
+  /// Der Stand am Anfang dieses Levels.
+  TlSave get _current => TlSave(stage: _stage, score: _carried, diff: _difficulty.index, round: _round);
+
+  /// Der Stand nach dem gewonnenen Level.
+  TlSave get _next {
+    final last = _stage == tlStages.length - 1;
+    return TlSave(stage: last ? 0 : _stage + 1, score: _carried + _game!.score, diff: _difficulty.index, round: last ? _round + 1 : _round, seconds: _game!.time.round());
+  }
+
+  void _continueWith(TlSave s) => unawaited(_begin(s.stage, carried: s.score, round: s.round, diff: s.diff));
+
+  void _go(_Screen screen) => setState(() {
+    _sub = screen;
+    _choice = 0;
+    if (screen == _Screen.trophies) {
+      unawaited(GameAwards.all().then((a) => mounted ? setState(() => _awards = a) : null));
+    }
+  });
+
+  /// Bestwerte und Pokale festhalten, einmal je gewonnenem Level.
+  void _record(TlGame g) {
+    if (_counted) return;
+    _counted = true;
+    final last = _stage == tlStages.length - 1;
+    final stats = GameStats.parse(stows.gameStats.value)
+      ..tlDone(
+        level: _stage + 1,
+        score: g.score,
+        seconds: g.time.round(),
+        rescued: g.saved,
+        ghosts: g.ghostKills,
+        feats: {
+          if (!g.lostLife) 'noloss',
+          if (!g.usedCannon) 'bombs',
+          if (g.lastDrop) 'lastdrop',
+          if (last && g.level.boss) 'boss',
+          if (last && g.level.boss && g.difficulty == TlDifficulty.hard) 'hard',
+        },
+      );
+    stows.gameStats.value = stats.toJson();
+    // Der Fortschritt bleibt auch ohne eigenen Speicherplatz erhalten.
+    _next.write(0);
+  }
+
+  void _store(int slot, {bool sure = false}) {
+    final old = TlSave.read(slot);
+    final next = _next;
+    if (!sure && old != null && (old.stage != next.stage || old.score != next.score)) {
+      _slot = slot;
+      _go(_Screen.overwrite);
+      return;
+    }
+    next.write(slot);
+    if (_quitAfter) {
+      unawaited(Navigator.of(context).maybePop());
+    } else {
+      _continueWith(next);
+    }
   }
 
   static TlDifficulty get _difficulty => TlDifficulty.values[stows.tlDiff.value.clamp(0, TlDifficulty.values.length - 1)];
@@ -88,6 +200,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     stows.tlDiff.value = (_difficulty.index + 1) % TlDifficulty.values.length;
     if (!_started) _game = TlGame(_game!.level, difficulty: _difficulty);
   });
+
+  String _describe(TlSave s) => 'Level ${s.stage + 1} · ${s.score} P · ${TlDifficulty.values[s.diff.clamp(0, 2)].label}${s.round > 0 ? ' · Runde ${s.round + 1}' : ''}';
+
+  String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
   static Future<void> _send(MethodChannel channel, String method, Map<String, Object?> args) async {
     try {
@@ -127,7 +243,9 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   void _pause([String? reason]) {
     if (!_started || _paused || !mounted) return;
     unawaited(TlRumble.stop());
+    if (!_ended) _current.write(0);
     setState(() {
+      _sub = _Screen.main;
       _paused = true;
       _pauseReason = reason;
       _choice = 0;
@@ -139,14 +257,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _map = false;
   });
 
-  void _restart() => setState(() {
-    final level = _game!.level;
-    _game = TlGame(level, difficulty: _difficulty);
-    _scene = TlScene(level);
-    _started = true;
-    _paused = false;
-    _map = false;
-  });
+  /// Dasselbe Level noch einmal.
+  void _restart() => unawaited(_begin(_stage, carried: _carried, round: _round));
 
   Future<Object?> _onAxes(MethodCall call) async {
     if (call.method != 'axes' || !mounted) return null;
@@ -160,20 +272,94 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   }
 
   bool get _ended => _game?.phase == TlPhase.won || _game?.phase == TlPhase.over;
-  bool get _menu => !_started || _paused || _ended;
+  bool get _menu => !_started || _paused || _ended || _sub != _Screen.main;
 
-  List<(String, String, VoidCallback)> get _entries => [
-    if (!_started) ('start', 'Losfliegen', () => setState(() => _started = true)),
-    if (_paused) ('resume', 'Weiter', _resume),
-    if (_paused || _ended) ('restart', 'Neu anfangen', _restart),
-    ('diff', 'Schwierigkeit: ${_difficulty.label}', _cycleDifficulty),
-    ('settings', 'Einstellungen', () => unawaited(_settings())),
-    ('leave', 'Verlassen', () => unawaited(Navigator.of(context).maybePop())),
-  ];
+  /// Zurück zur ersten Menüseite des Spiels.
+  void _title() {
+    unawaited(TlRumble.stop());
+    setState(() {
+      _started = false;
+      _paused = false;
+      _map = false;
+      _sub = _Screen.main;
+      _choice = 0;
+      _game = TlGame(_game!.level, difficulty: _difficulty);
+    });
+  }
+
+  List<(String, String, VoidCallback)> get _entries {
+    final back = ('back', 'Zurück', () => _go(_Screen.main));
+    final latest = TlSave.latest();
+    switch (_sub) {
+      case _Screen.levels:
+        final open = TlSave.unlocked(GameStats.parse(stows.gameStats.value).tl.bestLevel);
+        return [for (var i = 0; i <= open; i++) ('level$i', '${i + 1} · ${tlStages[i].name}', () => unawaited(_begin(i))), back];
+      case _Screen.slots:
+        return [
+          for (var slot = 0; slot <= TlSave.slots; slot++)
+            if (TlSave.read(slot) case final s?) ('slot$slot', '${TlSave.slotName(slot)} (${_date(s.updated!)})\n${_describe(s)}', () => _continueWith(s)),
+          back,
+        ];
+      case _Screen.store:
+        return [
+          for (var slot = 1; slot <= TlSave.slots; slot++)
+            ('store$slot', '${TlSave.slotName(slot)}: ${switch (TlSave.read(slot)) {
+              null => 'leer',
+              final s => _describe(s),
+            }}', () => _store(slot)),
+          back,
+        ];
+      case _Screen.overwrite:
+        return [('overwrite', '${TlSave.slotName(_slot)} überschreiben', () => _store(_slot, sure: true)), ('back', 'Nicht überschreiben', () => _go(_Screen.store))];
+      case _Screen.best || _Screen.trophies:
+        return [back];
+      case _Screen.main:
+        break;
+    }
+    final diff = ('diff', 'Schwierigkeit: ${_difficulty.label}', _cycleDifficulty);
+    final settings = ('settings', 'Einstellungen', () => unawaited(_settings()));
+    final leave = ('leave', 'Verlassen', () => unawaited(Navigator.of(context).maybePop()));
+    final title = ('title', 'Zum Hauptmenü', _title);
+    if (!_started) {
+      return [
+        if (latest != null) ('continue', 'Fortsetzen: Level ${latest.stage + 1}', () => _continueWith(latest)),
+        ('start', 'Neues Spiel', () => unawaited(_begin(0))),
+        ('levels', 'Level wählen', () => _go(_Screen.levels)),
+        if (latest != null) ('slots', 'Spielstände', () => _go(_Screen.slots)),
+        ('best', 'Bestenliste', () => _go(_Screen.best)),
+        ('trophies', 'Pokale', () => _go(_Screen.trophies)),
+        diff,
+        settings,
+        leave,
+      ];
+    }
+    if (_paused) return [('resume', 'Weiter', _resume), ('restart', 'Level neu anfangen', _restart), diff, settings, title, leave];
+    if (_game?.phase == TlPhase.won) {
+      return [
+        ('save-next', 'Speichern und weiter', () {
+          _quitAfter = false;
+          _go(_Screen.store);
+        }),
+        ('save-quit', 'Speichern und beenden', () {
+          _quitAfter = true;
+          _go(_Screen.store);
+        }),
+        ('next', 'Weiter ohne Speichern', () => _continueWith(_next)),
+        title,
+        leave,
+      ];
+    }
+    return [('restart', 'Noch einmal', _restart), diff, title, leave];
+  }
 
   void _move(int by) {
     if (!_menu) return;
     setState(() => _choice = (_choice + by) % _entries.length);
+    // Die Auswahl bleibt sichtbar, auch wenn die Liste länger als der Schirm ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _chosen.currentContext;
+      if (at != null) unawaited(Scrollable.ensureVisible(at, alignment: 0.5));
+    });
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -195,7 +381,11 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
       if (k == LogicalKeyboardKey.arrowUp) _move(-1);
       if (k == LogicalKeyboardKey.arrowDown) _move(1);
       if (ok) _entries[_choice.clamp(0, _entries.length - 1)].$3();
-      if ((start || k == LogicalKeyboardKey.gameButtonB) && _paused) _resume();
+      if (k == LogicalKeyboardKey.gameButtonB && _sub != _Screen.main) {
+        _go(_sub == _Screen.overwrite ? _Screen.store : _Screen.main);
+      } else if ((start || k == LogicalKeyboardKey.gameButtonB) && _paused) {
+        _resume();
+      }
       return KeyEventResult.handled;
     }
     if (start) _pause();
@@ -270,6 +460,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
             scene.shake = 0.4;
           case 'won':
             _choice = 0;
+            _record(game);
         }
       }
       if (_map) _choice = 0;
@@ -380,7 +571,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         SizedBox(width: 90, child: LinearProgressIndicator(value: value / 100, color: color, backgroundColor: Colors.white24, minHeight: 7)),
       ],
     );
-    final status = game.plantDestroyed ? 'Flucht: ${game.escape.ceil()} s' : (game.shielded ? 'Anlage geschützt' : 'Anlage angreifbar!');
+    final target = game.level.boss ? 'Schlund' : 'Anlage';
+    final status = game.plantDestroyed ? 'Flucht: ${game.escape.ceil()} s' : '$target ${game.shielded ? 'geschützt' : 'angreifbar!'}';
     final hint = switch (game) {
       _ when game.phase == TlPhase.crashed => 'Absturz',
       _ when game.time < _toastUntil => _toast,
@@ -511,36 +703,80 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     _touch = Offset.zero;
   });
 
+  String get _heading => switch (_sub) {
+    _Screen.levels => 'Level wählen',
+    _Screen.slots => 'Spielstände',
+    _Screen.store => 'Wohin speichern?',
+    _Screen.overwrite => 'Platz ist belegt',
+    _Screen.best => 'Bestenliste',
+    _Screen.trophies => 'Pokale',
+    _Screen.main => switch (_game?.phase) {
+      TlPhase.won => _stage == tlStages.length - 1 ? 'Der Schlund ist besiegt!' : 'Alle gerettet!',
+      TlPhase.over => 'Game Over',
+      _ => _paused ? 'Pause' : 'Tiefenlicht',
+    },
+  };
+
+  /// Text über den Knöpfen: Ergebnis, Anleitung, Bestwerte oder Pokale.
+  List<Widget> _menuText(TlGame game) {
+    const soft = TextStyle(color: Colors.white70);
+    const bright = TextStyle(color: Colors.white);
+    final minutes = game.time ~/ 60, seconds = (game.time.floor() % 60).toString().padLeft(2, '0');
+    switch (_sub) {
+      case _Screen.best:
+        final r = GameStats.parse(stows.gameStats.value).tl;
+        return [
+          if (r.levels.isEmpty) const Text('Noch kein Level geschafft.', style: soft),
+          for (final level in r.levels.keys.toList()..sort())
+            Text('$level · ${tlStages[(level - 1).clamp(0, tlStages.length - 1)].name}: ${r.levels[level]!.$1} P · ${r.levels[level]!.$2} s', style: bright),
+          if (r.rescued > 0) Text('${r.rescued} Menschen gerettet', style: soft),
+        ];
+      case _Screen.trophies:
+        return [
+          for (final t in gameTrophies['Tiefenlicht']!)
+            Text('${_awards.containsKey(t.trophy.id) ? '★' : '☆'} ${t.trophy.title}: ${t.how}', style: _awards.containsKey(t.trophy.id) ? bright : soft),
+        ];
+      case _Screen.overwrite:
+        return [Text('Dort liegt: ${_describe(TlSave.read(_slot)!)}', style: bright)];
+      case _Screen.main:
+        return [
+          if (_pauseReason != null && _paused) Text(_pauseReason!, style: soft),
+          if (_ended)
+            Text('Level ${_stage + 1}: ${game.score} Punkte · $minutes:$seconds Minuten\nGesamt: ${_carried + game.score} Punkte', key: const Key('tl-result'), textAlign: TextAlign.center, style: bright),
+          if (!_started)
+            const Text(
+              'Bomb den Eingang frei, rette alle durch langsames Überfliegen, spreng die Anlage ganz unten und kehr zur Basis zurück.\nFels ist tödlich. Aufsetzen nur auf Tankstationen.',
+              textAlign: TextAlign.center,
+              style: soft,
+            ),
+        ];
+      case _Screen.levels || _Screen.slots || _Screen.store:
+        return const [];
+    }
+  }
+
   Widget _menuCard(TlGame game) {
-    final won = game.phase == TlPhase.won;
-    final over = game.phase == TlPhase.over;
-    final minutes = game.time ~/ 60, seconds = (game.time % 60).round().toString().padLeft(2, '0');
     return Center(
       child: Card(
         color: const Color(0xEE101C24),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(won ? 'Alle gerettet!' : (over ? 'Game Over' : (_paused ? 'Pause' : 'Tiefenlicht')), style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 24, fontWeight: FontWeight.w800)),
-                if (_pauseReason != null && _paused) Text(_pauseReason!, style: const TextStyle(color: Colors.white70)),
-                if (won || over)
-                  Text('${game.score} Punkte · $minutes:$seconds Minuten', key: const Key('tl-result'), style: const TextStyle(color: Colors.white)),
-                if (!_started)
-                  const Text(
-                    'Bomb den Eingang frei, rette alle durch langsames Überfliegen, spreng die Anlage ganz unten und kehr zur Basis zurück.\nFels ist tödlich. Aufsetzen nur auf Tankstationen.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                const SizedBox(height: 12),
+                Text(_heading, style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 22, fontWeight: FontWeight.w800)),
+                ..._menuText(game),
+                const SizedBox(height: 8),
                 for (final (i, e) in _entries.indexed)
                   Padding(
+                    key: i == _choice ? _chosen : null,
                     padding: const EdgeInsets.only(top: 6),
                     child: SizedBox(
-                      width: 220,
-                      child: i == _choice ? FilledButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2)) : OutlinedButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2)),
+                      width: 250,
+                      child: i == _choice
+                          ? FilledButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2, textAlign: TextAlign.center))
+                          : OutlinedButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2, textAlign: TextAlign.center)),
                     ),
                   ),
               ],

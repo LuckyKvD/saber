@@ -136,6 +136,18 @@ final Map<String, List<GameTrophy>> gameTrophies = {
     _g('g_bg_gammon', _B.gold, _S.rocket, 'Gammon!', 'Gewonnen, bevor der Gegner einen Stein ausspielte.', 'Ein Gammon gegen den Computer', (s) => _at(s, 'bgG', 1) + _at(s, 'bgG', 2) + _at(s, 'bgG', 3) >= 1),
     _g('g_bg_gammon10', _B.diamond, _S.rocket, 'Gammon-Fabrik', 'Zehn Gammons.', '10 Gammons gegen den Computer', (s) => _at(s, 'bgG', 1) + _at(s, 'bgG', 2) + _at(s, 'bgG', 3) >= 10),
   ],
+  'Tiefenlicht': [
+    _g('g_tl_first', _B.bronze, _S.rocket, 'Erstes Licht', 'Tiefenlicht: der erste Einsatz ist geschafft.', 'Ein Level abschließen', (s) => s.tl.bestLevel >= 1),
+    _g('g_tl_clean', _B.silver, _S.feather, 'Sanfte Hand', 'Ein Level ohne Absturz.', 'Ein Level ohne verlorenes Leben schaffen', (s) => s.tl.feats.contains('noloss')),
+    _g('g_tl_r25', _B.silver, _S.heart, 'Lebensretter', '25 Menschen gerettet.', '25 Menschen retten', (s) => s.tl.rescued >= 25),
+    _g('g_tl_r100', _B.gold, _S.heart, 'Schutzengel', '100 Menschen gerettet!', '100 Menschen retten', (s) => s.tl.rescued >= 100),
+    _g('g_tl_bombs', _B.gold, _S.drop, 'Friedensflug', 'Ein Level, ohne die Kanone zu benutzen.', 'Ein Level nur mit Bomben schaffen', (s) => s.tl.feats.contains('bombs')),
+    _g('g_tl_drop', _B.silver, _S.flame, 'Auf dem letzten Funken', 'Mit fast leerem Tank gelandet.', 'Mit unter 3 % Treibstoff landen und das Level schaffen', (s) => s.tl.feats.contains('lastdrop')),
+    _g('g_tl_ghost', _B.gold, _S.masks, 'Geisterjäger', 'Zehn Geisterhubschrauber erledigt.', '10 Geisterhubschrauber abschießen', (s) => s.tl.ghosts >= 10),
+    _g('g_tl_half', _B.silver, _S.compass, 'Höhlenforscher', 'Die halbe Tiefe liegt hinter dir.', 'Level 4 abschließen', (s) => s.tl.bestLevel >= 4),
+    _g('g_tl_boss', _B.diamond, _S.king, 'Schlundbezwinger', 'Der Schlund ist besiegt!', 'Den Endgegner in Level 8 besiegen', (s) => s.tl.feats.contains('boss')),
+    _g('g_tl_hard', _B.diamond, _S.crown, 'Nerven aus Glas', 'Der Schlund auf „Schwer“ besiegt!', 'Level 8 auf Schwer schaffen', (s) => s.tl.feats.contains('hard')),
+  ],
   'Pyrojet': [
     _g('g_pyro_first', _B.bronze, _S.rocket, 'Abgehoben', 'Pyrojet: erster Flug.', 'Einen Flug starten', (s) => s.pyro.played >= 1),
     _g('g_pyro_p25', _B.bronze, _S.flag, 'Vielflieger', '25 Flüge.', '25 Flüge', (s) => s.pyro.played >= 25),

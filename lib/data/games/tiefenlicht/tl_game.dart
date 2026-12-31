@@ -73,13 +73,53 @@ class TlShot {
   final bool bomb;
 }
 
+/// Ein Tropfstein: hängt, zittert, fällt.
+class TlDrip {
+  TlDrip(this.x, this.y);
+  final double x;
+  double y, vy = 0, shake = 0;
+  bool loose = false, gone = false;
+}
+
+class TlSpore {
+  TlSpore(this.x, this.y);
+  final double x, y;
+  bool alive = true;
+}
+
 enum TlPhase { flying, crashed, won, over }
 
 /// Der Spielkern ohne Oberfläche.
 class TlGame {
-  TlGame(this.level, {this.difficulty = TlDifficulty.normal}) {
+  TlGame(this.level, {this.difficulty = TlDifficulty.normal, this.round = 0}) {
     reset();
   }
+
+  /// Nach dem Sieg weitergespielt: jede Runde schneller und mehr Gegner.
+  final int round;
+  double get _pause => difficulty.pause * pow(0.8, round).toDouble();
+  double get _ghostEvery => difficulty.ghostEvery / (1 + 0.5 * round);
+
+  final drips = <TlDrip>[];
+  final spores = <TlSpore>[];
+  double _bossWait = 2, bossWarn = 0;
+  var _bossCalled = false;
+
+  /// Für Bestenliste und Pokale.
+  bool usedCannon = false, lostLife = false, lastDrop = false;
+  int ghostKills = 0;
+
+  int get plantMax => level.boss ? TlConfig.bossHits : TlConfig.plantHits;
+  double get plantSize => level.boss ? TlConfig.bossRadius : TlConfig.plantRadius;
+
+  /// Tore kurz vor dem Schließen.
+  bool get gateWarning {
+    final at = time % TlConfig.gateCycle, closes = TlConfig.gateCycle - TlConfig.gateClosed;
+    return at > closes - TlConfig.gateWarn && at < closes;
+  }
+
+  /// Stoßen die Pilze gerade Sporen aus?
+  bool get sporing => time % TlConfig.sporeCycle < TlConfig.sporeActive;
 
   final TlLevel level;
   final TlDifficulty difficulty;
@@ -102,7 +142,7 @@ class TlGame {
   double tilt = 0, thrustNow = 0;
   var phase = TlPhase.flying;
   double _wait = 0, _lowWait = 0, _shotWait = 0, _bombWait = 0;
-  int plantHp = TlConfig.plantHits;
+  int plantHp = 0;
   double escape = 0;
   int kills = 0;
 
@@ -136,6 +176,18 @@ class TlGame {
 
   void reset() {
     level.broken.clear();
+    level.gatesClosed = false;
+    drips
+      ..clear()
+      ..addAll([for (final p in level.drips) TlDrip(p.x, p.y)]);
+    spores
+      ..clear()
+      ..addAll([for (final p in level.spores) TlSpore(p.x, p.y)]);
+    _bossWait = 2;
+    bossWarn = 0;
+    _bossCalled = false;
+    usedCannon = lostLife = lastDrop = false;
+    ghostKills = 0;
     x = level.start.x;
     y = level.start.y;
     vx = vy = 0;
@@ -144,11 +196,11 @@ class TlGame {
     lives = difficulty.lives;
     powers.clear();
     spread = shield = 0;
-    _ghostWait = difficulty.ghostEvery;
+    _ghostWait = _ghostEvery;
     phase = TlPhase.flying;
     facing = 1;
     kills = 0;
-    plantHp = TlConfig.plantHits;
+    plantHp = plantMax;
     escape = 0;
     landed = false;
     lastPad = null;
@@ -224,6 +276,8 @@ class TlGame {
     vy += iy * TlConfig.thrust * dt;
     // Ohne Treibstoff sackt der Hubschrauber durch.
     if (fuel <= 0) vy += TlConfig.thrust * 1.4 * dt;
+    vy += level.windAt(x, y) * TlConfig.wind * dt;
+    level.gatesClosed = time % TlConfig.gateCycle >= TlConfig.gateCycle - TlConfig.gateClosed;
     final damp = exp(-TlConfig.drag * dt);
     vx *= damp;
     vy *= damp;
@@ -238,6 +292,9 @@ class TlGame {
     if (spread > 0) spread = max(0, spread - dt);
     if (shield > 0) shield = max(0, shield - dt);
     _ghosts(dt);
+    _hazards(dt);
+    if (phase != TlPhase.flying) return;
+    _boss(dt);
     _powers();
     _weapons(input, dt);
     _foes(dt);
@@ -249,6 +306,8 @@ class TlGame {
   /// Fels und Sperren sind tödlich; nur auf einer Tankstation darf man aufsetzen.
   void _collide() {
     landed = false;
+    // Ein Tor, das sich über dem Hubschrauber schließt, zerquetscht ihn.
+    if (level.solidAt(x, y)) return _crash();
     final h = level.hit(x, y, TlConfig.mothRadius + 0.5);
     if (h == null) return;
     final pad = level.pads.where((p) => (p.x - x).abs() <= TlConfig.padHalf && (p.y - y - TlConfig.mothRadius).abs() < 8).firstOrNull;
@@ -258,6 +317,7 @@ class TlGame {
       vx *= 0.9;
       if (vy > 0) vy = 0;
       if (lastPad != pad) {
+        if (fuel > 0 && fuel < 3) lastDrop = true;
         lastPad = pad;
         events.add('refuel');
       }
@@ -272,10 +332,77 @@ class TlGame {
     if (y < TlConfig.ghostDepth || landed || foes.any((f) => f.alive && f.kind == TlFoeKind.ghost)) return;
     _ghostWait -= dt;
     if (_ghostWait > 0) return;
-    _ghostWait = difficulty.ghostEvery;
+    _ghostWait = _ghostEvery;
     foes.removeWhere((f) => !f.alive && f.kind == TlFoeKind.ghost);
     foes.add(TlFoe(TlFoeKind.ghost, x - facing * TlConfig.ghostFrom, y - 40)..wait = 1.5);
     events.add('ghost');
+  }
+
+  void _hazards(double dt) {
+    for (final d in drips) {
+      if (d.gone) continue;
+      if (!d.loose) {
+        if ((x - d.x).abs() < 26 && y > d.y && y - d.y < 260 && level.sees(d.x, d.y + 12, x, y)) {
+          d
+            ..loose = true
+            ..shake = TlConfig.dripShake;
+        }
+        continue;
+      }
+      if (d.shake > 0) {
+        d.shake -= dt;
+        continue;
+      }
+      d.vy += TlConfig.dripGravity * dt;
+      d.y += d.vy * dt;
+      if (_dist(x, y, d.x, d.y) < TlConfig.mothRadius + 7) {
+        d.gone = true;
+        blasts.add((x: d.x, y: d.y));
+        events.add('hurt');
+        _damage(TlConfig.dripDamage);
+        if (phase != TlPhase.flying) return;
+      } else if (level.solidAt(d.x, d.y + 8)) {
+        d.gone = true;
+        blasts.add((x: d.x, y: d.y));
+      }
+    }
+    if (!sporing) return;
+    for (final q in spores) {
+      if (!q.alive || _dist(x, y, q.x, q.y - 26) > TlConfig.sporeRadius) continue;
+      _damage(TlConfig.sporeDamage * dt);
+      if (phase != TlPhase.flying) return;
+    }
+  }
+
+  /// Der Endgegner spuckt in drei Stufen: einzeln, dreifach, fünffach mit Schwarm.
+  void _boss(double dt) {
+    final at = level.plant;
+    if (!level.boss || at == null || plantDestroyed) return;
+    final d = _dist(x, y, at.x, at.y);
+    final stage = plantHp > plantMax * 2 / 3 ? 0 : (plantHp > plantMax / 3 ? 1 : 2);
+    if (stage == 2 && !_bossCalled) {
+      _bossCalled = true;
+      for (final dx in const [-60.0, 60.0]) {
+        foes.add(TlFoe(TlFoeKind.bat, at.x + dx, at.y - 70)..awake = true);
+      }
+    }
+    final seen = d < TlConfig.bossRange && level.sees(at.x, at.y - TlConfig.bossRadius, x, y);
+    if (bossWarn > 0) {
+      bossWarn -= dt;
+      if (bossWarn > 0) return;
+      bossWarn = 0;
+      _bossWait = TlConfig.bossPause * _pause;
+      if (!seen) return;
+      final angle = atan2(y - at.y + TlConfig.bossRadius, x - at.x);
+      for (var i = -stage; i <= stage; i++) {
+        final a = angle + i * 0.22;
+        enemyShots.add(TlShot(at.x, at.y - TlConfig.bossRadius, cos(a) * TlConfig.enemyShotSpeed, sin(a) * TlConfig.enemyShotSpeed, 3));
+      }
+      events.add('enemyshot');
+      return;
+    }
+    _bossWait -= dt;
+    if (_bossWait <= 0 && seen) bossWarn = TlConfig.warn;
   }
 
   void _powers() {
@@ -305,6 +432,7 @@ class TlGame {
 
   void _crash() {
     if (phase != TlPhase.flying) return;
+    lostLife = true;
     hull = 0;
     lives--;
     phase = lives > 0 ? TlPhase.crashed : TlPhase.over;
@@ -329,6 +457,7 @@ class TlGame {
     _bombWait -= dt;
     if (input.fire && _shotWait <= 0) {
       _shotWait = TlConfig.shotPause;
+      usedCannon = true;
       for (final up in spread > 0 ? const [-90.0, 0.0, 90.0] : const [0.0]) {
         shots.add(TlShot(x + facing * 18, y + 2, facing * TlConfig.shotSpeed + vx * 0.3, up, TlConfig.shotLife));
       }
@@ -348,9 +477,18 @@ class TlGame {
       final wall = level.solidAt(s.x, s.y);
       final foe = foes.where((f) => f.alive && _dist(s.x, s.y, f.x, f.y) < f.radius + 5).firstOrNull;
       final plant = level.plant;
-      final onPlant = plant != null && !plantDestroyed && _dist(s.x, s.y, plant.x, plant.y) < TlConfig.plantRadius + 3;
-      if (s.life > 0 && !wall && foe == null && !onPlant) continue;
+      final onPlant = plant != null && !plantDestroyed && _dist(s.x, s.y, plant.x, plant.y) < plantSize + 3;
+      final drip = drips.where((d) => !d.gone && _dist(s.x, s.y, d.x, d.y) < 12).firstOrNull;
+      final spore = spores.where((q) => q.alive && _dist(s.x, s.y, q.x, q.y) < 14).firstOrNull;
+      if (s.life > 0 && !wall && foe == null && !onPlant && drip == null && spore == null) continue;
       shots.removeAt(i);
+      if (drip != null) drip.gone = true;
+      if (spore != null) spore.alive = false;
+      if (s.bomb) {
+        for (final q in spores) {
+          if (_dist(s.x, s.y, q.x, q.y) < TlConfig.bombRadius) q.alive = false;
+        }
+      }
       if (level.breakAt(s.x, s.y, s.bomb ? TlConfig.bombRadius : 6)) {
         blasts.add((x: s.x, y: s.y));
         events.add('break');
@@ -361,7 +499,7 @@ class TlGame {
         for (final f in foes) {
           if (f.alive && _dist(s.x, s.y, f.x, f.y) < TlConfig.bombRadius + f.radius) _hurt(f, TlConfig.bombDamage);
         }
-        if (plant != null && _dist(s.x, s.y, plant.x, plant.y) < TlConfig.bombRadius + TlConfig.plantRadius) _hitPlant(TlConfig.bombDamage);
+        if (plant != null && _dist(s.x, s.y, plant.x, plant.y) < TlConfig.bombRadius + plantSize) _hitPlant(TlConfig.bombDamage);
       } else if (foe != null) {
         _hurt(foe, 1);
       } else if (onPlant) {
@@ -375,6 +513,7 @@ class TlGame {
     f.hp -= damage;
     if (f.alive) return;
     kills++;
+    if (f.kind == TlFoeKind.ghost) ghostKills++;
     // Jeder dritte Abschuss lässt eine Kapsel zurück; die Sorte wechselt reihum.
     if (kills % 3 == 0) powers.add(TlPower(TlPowerKind.values[(kills ~/ 3 - 1) % TlPowerKind.values.length], f.x, f.y - 12));
     blasts.add((x: f.x, y: f.y));
@@ -458,7 +597,7 @@ class TlGame {
         f.warn -= dt;
         if (f.warn > 0) continue;
         f.warn = 0;
-        f.wait = (f.kind == TlFoeKind.drone || f.kind == TlFoeKind.ghost ? TlConfig.dronePause : TlConfig.turretPause) * difficulty.pause;
+        f.wait = (f.kind == TlFoeKind.drone || f.kind == TlFoeKind.ghost ? TlConfig.dronePause : TlConfig.turretPause) * _pause;
         if (seen) {
           enemyShots.add(TlShot(f.x, f.y - 6, (x - f.x) / max(d, 1) * TlConfig.enemyShotSpeed, (y - f.y + 6) / max(d, 1) * TlConfig.enemyShotSpeed, 3));
           events.add('enemyshot');

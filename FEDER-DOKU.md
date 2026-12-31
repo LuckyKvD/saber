@@ -2966,3 +2966,7 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Tiefenlicht vereinfacht: Start über Gelände mit Panzern und Minen, Eingang freibomben, große Höhlen mit breiten Gängen und Sperren zum Wegschießen. Fels ist tödlich, Aufsetzen nur auf Tankstationen, Retten durch langsames Überfliegen, Schuss in Flugrichtung, ohne Stick wird geschwebt. Winde, Glutkerne, Türme, Wasser und Zielstrahl entfallen. Rüttler länger und kräftiger.
 - Dazu: Power-Ups (Streuschuss, Schutzschild, voller Tank, Extraleben), Geisterhubschrauber, drei Schwierigkeitsgrade. Pyrojet und Tiefenlicht: Controller-Tasten bleiben im Spiel und bedienen auch Start- und Pausenanzeige.
+
+## 2.20.0
+
+- Tiefenlicht: acht Level (Tropfsteine, Windkamine, Hebetore, Sporenpilze, zwei dunkle Level, Endgegner), Levelwahl, drei Speicherplätze plus automatischer Stand (laufen mit den gemerkten Partien im Abgleich), Bestenliste je Level, zehn Pokale, nach dem Sieg weitere Runden. Fortgesetzt wird am Levelanfang, nicht mitten im Level. Die Bestenliste bleibt je Gerät. Noch ohne Musik und Tastenbelegung.

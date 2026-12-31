@@ -3,10 +3,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/games/game_awards.dart';
+import 'package:saber/data/games/game_stats.dart';
+import 'package:saber/data/games/tiefenlicht/tl_campaign.dart';
 import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 import 'package:saber/data/games/tiefenlicht/tl_game.dart';
 import 'package:saber/data/games/tiefenlicht/tl_level.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_page.dart';
 
 TlLevel cave() => TlLevel.parse('Höhlenwerk', File('assets/tiefenlicht/level1.txt').readAsStringSync());
@@ -216,6 +220,98 @@ void main() {
         expect(gap, greaterThanOrEqualTo(0));
       }
     }
+  });
+
+  test('Alle acht Karten sind erreichbar, haben ein Ziel und sichere Tankstationen', () {
+    (int, int) tile(TlPoint p) => ((p.x / TlConfig.tile).floor(), ((p.y - 1) / TlConfig.tile).floor());
+    for (var stage = 0; stage < tlStages.length; stage++) {
+      final level = TlLevel.parse(tlStages[stage].name, File(tlAsset(stage)).readAsStringSync());
+      final seen = level.reachable();
+      expect(level.plant, isNotNull, reason: 'Level ${stage + 1}');
+      expect(level.boss, stage == tlStages.length - 1);
+      expect(level.people.length, greaterThanOrEqualTo(3));
+      expect(level.pads.length, greaterThanOrEqualTo(3));
+      for (final p in [level.plant!, ...level.people, ...level.pads]) {
+        expect(seen, contains(tile(p)), reason: 'Level ${stage + 1}: ${tile(p)}');
+      }
+      for (final pad in level.pads) {
+        for (final t in [...level.turrets, ...level.tanks]) {
+          expect((Offset(t.x, t.y) - Offset(pad.x, pad.y)).distance, greaterThan(TlConfig.turretRange), reason: 'Level ${stage + 1}');
+        }
+      }
+    }
+  });
+
+  test('Tropfstein fällt und trifft, Wind trägt, Tore schließen im Takt', () {
+    final g = TlGame(map(['#' * 20, '#..S.....T.........#', '#${'.' * 18}#', '#${'.' * 18}#', '#${'.' * 8}.....^..G..#', '#${'.' * 18}#', '#' * 20]));
+    final drip = g.drips.single;
+    g
+      ..x = drip.x
+      ..y = drip.y + 70;
+    fly(g, 1);
+    expect(drip.gone, isTrue);
+    expect(g.hull, lessThan(100));
+    final wind = TlGame(map(['#' * 12, '#..S.......#', '#.....^....#', '#.....^....#', '#.....^....#', '#..........#', '#' * 12]))
+      ..x = 6.5 * TlConfig.tile
+      ..y = 4.5 * TlConfig.tile;
+    fly(wind, 0.3);
+    expect(wind.y, lessThan(4.5 * TlConfig.tile));
+    final gate = map(['#' * 12, '#..S.......#', '#.....G....#', '#' * 12]);
+    final lift = TlGame(gate);
+    expect(gate.solidTile(6, 2), isFalse);
+    fly(lift, TlConfig.gateCycle - 1);
+    expect(gate.solidTile(6, 2), isTrue);
+  });
+
+  test('Der Schlund spuckt erst einzeln, später fünffach', () {
+    final level = map(['#' * 24, '#..S${'.' * 19}#', for (var i = 0; i < 6; i++) '#${'.' * 22}#', '#${'.' * 14}K${'.' * 7}#', '#' * 24]);
+    expect(level.boss, isTrue);
+    final g = TlGame(level);
+    expect(g.plantHp, TlConfig.bossHits);
+    int volley() {
+      for (var i = 0; i < 1200; i++) {
+        g
+          ..x = level.plant!.x - 150
+          ..y = level.plant!.y - 90
+          ..vx = 0
+          ..vy = 0;
+        g.step(TlInput());
+        if (g.enemyShots.isNotEmpty) break;
+      }
+      final n = g.enemyShots.length;
+      g.enemyShots.clear();
+      return n;
+    }
+
+    expect(volley(), 1);
+    g.plantHp = 5;
+    expect(volley(), 5);
+  });
+
+  test('Spielstände: vier Plätze, der neueste wird fortgesetzt, Level werden frei', () {
+    stows.savedGames.value = '';
+    expect(TlSave.latest(), isNull);
+    expect(TlSave.unlocked(0), 0);
+    const TlSave(stage: 3, score: 1200, diff: 2).write(2);
+    final s = TlSave.read(2)!;
+    expect((s.stage, s.score, s.diff), (3, 1200, 2));
+    expect(TlSave.read(1), isNull);
+    expect(TlSave.latest()!.stage, 3);
+    expect(TlSave.unlocked(1), 3);
+    const TlSave(stage: 0, round: 1).write(0);
+    expect(TlSave.unlocked(0), tlStages.length - 1);
+    stows.savedGames.value = '';
+  });
+
+  test('Die Bestenliste behält je Level das Beste', () {
+    final s = GameStats()
+      ..tlDone(level: 2, score: 900, seconds: 200, rescued: 3, ghosts: 1, feats: {'noloss'})
+      ..tlDone(level: 2, score: 700, seconds: 150, rescued: 3, ghosts: 0);
+    final back = GameStats.parse(s.toJson()).tl;
+    expect(back.levels[2], (900, 150));
+    expect((back.bestLevel, back.rescued, back.ghosts), (2, 6, 1));
+    expect(back.feats, {'noloss'});
+    expect(GameAwards.fresh(s, {}).map((t) => t.trophy.id), containsAll(['g_tl_first', 'g_tl_clean']));
   });
 
   testWidgets('Die Seite startet, zeichnet und pausiert', (t) async {

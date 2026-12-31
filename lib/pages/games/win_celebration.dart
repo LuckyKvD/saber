@@ -35,6 +35,10 @@ Future<void> showGameStats(BuildContext context) {
           children: [
             block('Solitär, 1 Karte ziehen', sol(g.sol1)),
             block('Solitär, 3 Karten ziehen', sol(g.sol3)),
+            block('Tiefenlicht', [
+              g.tl.played == 0 ? 'Noch kein Flug' : '${g.tl.played} Flüge · ${g.tl.bestLevel} von 8 Leveln · ${g.tl.rescued} gerettet',
+              if (g.tl.bestScore > 0) 'Bestes Level: ${g.tl.bestScore} Punkte',
+            ]),
             block('Pyrojet', [
               'Flüge: ${g.pyro.played}',
               'Beste Punktzahl: ${g.pyro.bestScore}',
