@@ -215,6 +215,24 @@ class MainActivity: FlutterFragmentActivity() {
                 try {
                     when (call.method) {
                         "has" -> result.success(controllerDevices().isNotEmpty())
+                        "rumble2" -> result.success(
+                            rumbleTwo(
+                                (call.argument<Int>("ms") ?: 100).toLong().coerceIn(10, 2000),
+                                (call.argument<Int>("low") ?: 0).coerceIn(0, 255),
+                                (call.argument<Int>("high") ?: 0).coerceIn(0, 255),
+                            ),
+                        )
+                        "cancel" -> {
+                            for (dev in controllerDevices()) {
+                                try {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dev.vibratorManager.cancel()
+                                    @Suppress("DEPRECATION")
+                                    dev.vibrator.cancel()
+                                } catch (e: Exception) {
+                                }
+                            }
+                            result.success(true)
+                        }
                         "rumble" -> {
                             val ms = (call.argument<Int>("ms") ?: 100).toLong().coerceIn(10, 2000)
                             val amp = (call.argument<Int>("amp") ?: 200).coerceIn(1, 255)
@@ -246,6 +264,76 @@ class MainActivity: FlutterFragmentActivity() {
                     result.success(false)
                 }
             }
+    }
+
+    // Tiefenlicht: die Sticks stufenlos an Dart melden. Nur solange das Spiel es verlangt, sonst bleibt alles wie gehabt.
+    private var stickChannel: MethodChannel? = null
+    private var stickCapture = false
+
+    private fun registerStickChannel(engine: FlutterEngine) {
+        stickChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/stick").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "capture") {
+                    stickCapture = call.argument<Boolean>("on") ?: false
+                    result.success(true)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (stickCapture && ev.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && ev.action == android.view.MotionEvent.ACTION_MOVE) {
+            fun axis(a: Int) = ev.getAxisValue(a).toDouble()
+            // Rechter Stick meist auf Z/RZ, bei manchen Controllern auf RX/RY.
+            val z = ev.device?.getMotionRange(android.view.MotionEvent.AXIS_Z) != null
+            stickChannel?.invokeMethod(
+                "axes",
+                listOf(
+                    axis(android.view.MotionEvent.AXIS_X),
+                    axis(android.view.MotionEvent.AXIS_Y),
+                    axis(if (z) android.view.MotionEvent.AXIS_Z else android.view.MotionEvent.AXIS_RX),
+                    axis(if (z) android.view.MotionEvent.AXIS_RZ else android.view.MotionEvent.AXIS_RY),
+                    maxOf(axis(android.view.MotionEvent.AXIS_LTRIGGER), axis(android.view.MotionEvent.AXIS_BRAKE)),
+                    maxOf(axis(android.view.MotionEvent.AXIS_RTRIGGER), axis(android.view.MotionEvent.AXIS_GAS)),
+                    axis(android.view.MotionEvent.AXIS_HAT_X),
+                    axis(android.view.MotionEvent.AXIS_HAT_Y),
+                ),
+            )
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    /** Zwei Motoren getrennt ansteuern; mit nur einem zählt der stärkere Wert. */
+    private fun rumbleTwo(ms: Long, low: Int, high: Int): Boolean {
+        var done = false
+        for (dev in controllerDevices()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = dev.vibratorManager
+                    val ids = vm.vibratorIds
+                    if (ids.size >= 2) {
+                        val both = android.os.CombinedVibration.startParallel()
+                        if (low > 0) both.addVibrator(ids[0], android.os.VibrationEffect.createOneShot(ms, low))
+                        if (high > 0) both.addVibrator(ids[1], android.os.VibrationEffect.createOneShot(ms, high))
+                        if (low > 0 || high > 0) vm.vibrate(both.combine())
+                        done = true
+                        continue
+                    }
+                }
+                @Suppress("DEPRECATION")
+                val v = dev.vibrator
+                val amp = maxOf(low, high)
+                if (v.hasVibrator() && amp > 0) {
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                    done = true
+                }
+            } catch (e: Exception) {
+            }
+        }
+        return done
     }
 
     private fun controllerDevices(): List<android.view.InputDevice> {
@@ -657,6 +745,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerSoundChannel(flutterEngine)
         gameVoice.register(flutterEngine)
         registerPyroChannels(flutterEngine)
+        registerStickChannel(flutterEngine)
         extFile.register(flutterEngine)
         health.register(flutterEngine)
         secondScreen.register(flutterEngine)

@@ -4,7 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Welches Spiel das Symbol zeigt.
-enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein, pyrojet }
+enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein, pyrojet, tiefenlicht }
 
 /// Selbst gezeichnetes Symbol je Spiel (eigene Formen, keine fremden Bilder).
 class GameIcon extends StatelessWidget {
@@ -50,6 +50,8 @@ class GameIconPainter extends CustomPainter {
         _sperrstein(canvas);
       case GameIconKind.pyrojet:
         _pyrojet(canvas);
+      case GameIconKind.tiefenlicht:
+        _tiefenlicht(canvas);
     }
     canvas.restore();
   }
@@ -215,6 +217,26 @@ class GameIconPainter extends CustomPainter {
     c.drawRect(const Rect.fromLTWH(10, 36, 14, 4), Paint()..color = const Color(0xFFEDF171));
     c.drawRect(const Rect.fromLTWH(82, 34, 14, 3), Paint()..color = const Color(0xFFFFFFFF));
     c.drawCircle(const Offset(60, 60), 3, Paint()..color = const Color(0xFFFFFFFF));
+  }
+
+  void _tiefenlicht(Canvas c) {
+    // Die Motte mit zwei Rotoren, darunter am Seil ein Glutkern.
+    final beam = Path()
+      ..moveTo(60, 40)
+      ..lineTo(96, 24)
+      ..lineTo(96, 62)
+      ..close();
+    c.drawPath(beam, Paint()..color = const Color(0x66FFF3C4));
+    final line = Paint()..color = const Color(0xFFB0BEC5)..strokeWidth = 4;
+    c.drawLine(const Offset(30, 36), const Offset(18, 26), line);
+    c.drawLine(const Offset(58, 36), const Offset(70, 26), line);
+    c.drawOval(const Rect.fromLTWH(4, 18, 28, 8), Paint()..color = const Color(0xFFCFEFFF));
+    c.drawOval(const Rect.fromLTWH(56, 18, 28, 8), Paint()..color = const Color(0xFFCFEFFF));
+    c.drawOval(const Rect.fromLTWH(26, 28, 36, 30), Paint()..color = const Color(0xFFE8964A));
+    c.drawCircle(const Offset(44, 42), 7, Paint()..color = const Color(0xFF1C2B3A));
+    c.drawLine(const Offset(44, 58), const Offset(52, 78), Paint()..color = const Color(0xFFD8CFC0)..strokeWidth = 2.5);
+    c.drawCircle(const Offset(54, 82), 15, Paint()..color = const Color(0x55FF8A2A));
+    c.drawCircle(const Offset(54, 82), 9, Paint()..color = const Color(0xFFFF9A3C));
   }
 
   void _sperrstein(Canvas c) {

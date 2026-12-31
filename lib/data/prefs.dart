@@ -411,6 +411,17 @@ class Stows {
   /// Pyrojet: eigene Musikdatei (leer = mitgelieferte Schleife).
   final pyroMusicPath = PlainStow('pyroMusicPath', '', volatile: !_isOnMainIsolate);
 
+  /// Tiefenlicht: Rüttler (0 aus bis 3 stark), Gerät ersatzweise vibrieren, Totzone, Sticks tauschen,
+  /// Linkshänder, Größe und Deckkraft der Touch-Knöpfe, Bildschirmwackeln.
+  final tlRumble = PlainStow('tlRumble', 2, volatile: !_isOnMainIsolate);
+  final tlDeviceRumble = PlainStow('tlDeviceRumble', false, volatile: !_isOnMainIsolate);
+  final tlDeadZone = PlainStow('tlDeadZone', 0.15, volatile: !_isOnMainIsolate);
+  final tlSwapSticks = PlainStow('tlSwapSticks', false, volatile: !_isOnMainIsolate);
+  final tlLeftHanded = PlainStow('tlLeftHanded', false, volatile: !_isOnMainIsolate);
+  final tlPadSize = PlainStow('tlPadSize', 1.0, volatile: !_isOnMainIsolate);
+  final tlPadAlpha = PlainStow('tlPadAlpha', 0.6, volatile: !_isOnMainIsolate);
+  final tlShake = PlainStow('tlShake', true, volatile: !_isOnMainIsolate);
+
   /// Stufe des Computergegners bei Schach und Dame (1 leicht, 2 mittel, 3 schwer).
   final duelLevel = PlainStow('duelLevel', 2, volatile: !_isOnMainIsolate);
   /// Solitär: 1 oder 3 Karten ziehen.

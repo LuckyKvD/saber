@@ -2952,3 +2952,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 ## 2.19.0
 
 - Ruhetag: richtet sich nach den Vitalwerten aus Health Connect (Ruhepuls bzw. Puls im Schlaf, Herzfrequenzvariabilität, Schlaf, Atemfrequenz, Temperatur) gegen den eigenen Schnitt der vier Wochen davor. Ein deutliches oder zwei auffällige Zeichen; ein einzelnes nur nach drei aktiven Tagen. Ohne 14 Vergleichstage sagt die Karte, dass Werte fehlen.
+- Tiefenlicht, Etappe 1: neues Höhlenflugspiel mit der Motte, Seilwinde, Licht, Energie, drei Laternen in der Karte Moosgrotte (`assets/tiefenlicht/level1.txt`), Controller mit stufenlosen Sticks, getrennte Rüttlermotoren, Touch. Werte in `tl_config.dart`. Noch ohne Gegner, Speichern, Bestenliste, Pokale, Ton, Musik und Tastenbelegung.

@@ -18,6 +18,7 @@ import 'package:saber/pages/games/figure_style_dialog.dart';
 import 'package:saber/pages/games/game_icons.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/pyrojet_page.dart';
+import 'package:saber/pages/games/tiefenlicht/tl_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/schebulon_page.dart';
 import 'package:saber/pages/games/skat_page.dart';
@@ -150,6 +151,7 @@ class _GamesPageState extends State<GamesPage> {
             'schebulon': tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const DockQuiet(child: SchebulonPage())),
             'backgammon': tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const DockQuiet(child: BackgammonPage())),
             'pyrojet': tile('pyrojet', GameIconKind.pyrojet, 'Pyrojet', 'Flugspiel im Stil der 80er', const Color(0xFFD84315), const Color(0xFF6D1B00), () => const DockQuiet(child: PyrojetPage())),
+            'tiefenlicht': tile('tiefenlicht', GameIconKind.tiefenlicht, 'Tiefenlicht', 'Höhlenflug mit Seilwinde', const Color(0xFF00695C), const Color(0xFF062F35), () => const DockQuiet(child: TiefenlichtPage())),
           };
           final order = applyOrder(tiles.keys.toList(), stows.gameOrder.value);
           return SingleChildScrollView(
