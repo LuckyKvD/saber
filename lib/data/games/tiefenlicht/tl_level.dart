@@ -5,16 +5,16 @@ import 'package:saber/data/games/tiefenlicht/tl_config.dart';
 /// Ein Ort in der Welt.
 typedef TlPoint = ({double x, double y});
 
-/// Eine Karte aus einer Textdatei: `#` Fels, `.` Luft, `~` Wasser, `S` Basis, `M` Verschüttete,
-/// `W` Verschüttete im Wasser, `R` Bohranlage, `B` Geschütz, `D` Wachkugel, `F` Flatterlinge,
-/// `T` Laternenturm, `K` Glutkern, `Q` Thermalquelle, `G` Geheimnis.
+/// Eine Karte aus einer Textdatei: `#` Fels, `.` Luft, `=` Sperre (zerschießbar), `S` Basis,
+/// `P` Tankstation, `M` Verschüttete, `R` Bohranlage, `B` Geschütz, `Z` Panzer, `D` Wachkugel,
+/// `F` Flatterlinge, `N` Schwebemine.
 class TlLevel {
-  TlLevel._(this.name, this._rows, this.dark);
+  TlLevel._(this.name, this._rows);
 
-  factory TlLevel.parse(String name, String text, {bool dark = false}) {
+  factory TlLevel.parse(String name, String text) {
     final rows = [for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()];
     if (rows.isEmpty || rows.any((r) => r.length != rows.first.length)) throw const FormatException('Karte beschädigt');
-    final level = TlLevel._(name, rows, dark);
+    final level = TlLevel._(name, rows);
     const t = TlConfig.tile;
     for (var y = 0; y < level.rows; y++) {
       for (var x = 0; x < level.cols; x++) {
@@ -23,27 +23,24 @@ class TlLevel {
         final floor = (y + 1) * t;
         switch (rows[y][x]) {
           case 'S':
-            level.start = at;
+            level.start = (x: at.x, y: floor - TlConfig.mothRadius);
+            level.pads.add((x: at.x, y: floor));
+          case 'P':
+            level.pads.add((x: at.x, y: floor));
           case 'M':
             level.people.add((x: at.x, y: floor - TlConfig.personHeight / 2));
-          case 'W':
-            level.people.add(at);
           case 'R':
             level.plant = (x: at.x, y: floor - TlConfig.plantRadius);
           case 'B':
             level.turrets.add((x: at.x, y: floor - 9));
+          case 'Z':
+            level.tanks.add((x: at.x, y: floor - 9));
           case 'D':
             level.drones.add(at);
           case 'F':
             level.bats.add(at);
-          case 'T':
-            level.towers.add(at);
-          case 'K':
-            level.cores.add((x: at.x, y: floor - TlConfig.coreRadius));
-          case 'Q':
-            level.springs.add(at);
-          case 'G':
-            level.secrets.add(at);
+          case 'N':
+            level.mines.add(at);
         }
       }
     }
@@ -53,9 +50,6 @@ class TlLevel {
   final String name;
   final List<String> _rows;
 
-  /// Erst spätere Karten sind dunkel und brauchen den Scheinwerfer.
-  final bool dark;
-
   int get cols => _rows.first.length;
   int get rows => _rows.length;
   double get width => cols * TlConfig.tile;
@@ -63,16 +57,36 @@ class TlLevel {
 
   TlPoint start = (x: 0, y: 0);
   TlPoint? plant;
-  final people = <TlPoint>[], turrets = <TlPoint>[], drones = <TlPoint>[], bats = <TlPoint>[];
-  final towers = <TlPoint>[], cores = <TlPoint>[], springs = <TlPoint>[], secrets = <TlPoint>[];
+
+  /// Aufsetzflächen: Mitte der Oberkante des Bodens.
+  final pads = <TlPoint>[];
+  final people = <TlPoint>[], turrets = <TlPoint>[], tanks = <TlPoint>[], drones = <TlPoint>[], bats = <TlPoint>[], mines = <TlPoint>[];
+
+  /// Schon zerschossene Sperren (Zeile × Breite + Spalte).
+  final broken = <int>{};
 
   String _at(int x, int y) => x < 0 || y < 0 || x >= cols || y >= rows ? '#' : _rows[y][x];
 
-  bool solidTile(int x, int y) => _at(x, y) == '#';
-  bool waterTile(int x, int y) => _at(x, y) == '~' || _at(x, y) == 'W';
-
+  bool rockTile(int x, int y) => _at(x, y) == '#';
+  bool barrierTile(int x, int y) => _at(x, y) == '=' && !broken.contains(y * cols + x);
+  bool solidTile(int x, int y) => rockTile(x, y) || barrierTile(x, y);
   bool solidAt(double x, double y) => solidTile((x / TlConfig.tile).floor(), (y / TlConfig.tile).floor());
-  bool waterAt(double x, double y) => waterTile((x / TlConfig.tile).floor(), (y / TlConfig.tile).floor());
+
+  /// Zerstört die Sperren im Umkreis; liefert, ob eine getroffen wurde.
+  bool breakAt(double x, double y, double r) {
+    const t = TlConfig.tile;
+    var any = false;
+    for (var ty = ((y - r) / t).floor(); ty <= ((y + r) / t).floor(); ty++) {
+      for (var tx = ((x - r) / t).floor(); tx <= ((x + r) / t).floor(); tx++) {
+        if (!barrierTile(tx, ty)) continue;
+        final dx = x - x.clamp(tx * t, (tx + 1) * t), dy = y - y.clamp(ty * t, (ty + 1) * t);
+        if (dx * dx + dy * dy > r * r) continue;
+        broken.add(ty * cols + tx);
+        any = true;
+      }
+    }
+    return any;
+  }
 
   /// Freie Sicht zwischen zwei Punkten.
   bool sees(double ax, double ay, double bx, double by) {
@@ -83,7 +97,7 @@ class TlLevel {
     return true;
   }
 
-  /// Tiefste Überschneidung eines Kreises mit dem Fels: Richtung aus dem Fels heraus und Tiefe.
+  /// Tiefste Überschneidung eines Kreises mit Fels oder Sperre: Richtung heraus und Tiefe.
   ({double nx, double ny, double depth})? hit(double x, double y, double r) {
     ({double nx, double ny, double depth})? best;
     const t = TlConfig.tile;
@@ -101,17 +115,29 @@ class TlLevel {
     return best;
   }
 
-  /// Alle Kacheln, die man von der Basis aus durch mindestens zwei Kacheln breite Gänge erreicht.
-  Set<(int, int)> reachable() {
-    bool wide(int x, int y) => [
-      for (final (dx, dy) in const [(0, 0), (-1, 0), (0, -1), (-1, -1)])
-        !solidTile(x + dx, y + dy) && !solidTile(x + dx + 1, y + dy) && !solidTile(x + dx, y + dy + 1) && !solidTile(x + dx + 1, y + dy + 1),
-    ].contains(true);
+  /// Kacheln, die man von der Basis aus durch mindestens [gap] Kacheln breite Gänge erreicht
+  /// (Sperren zählen als offen).
+  Set<(int, int)> reachable([int gap = 4]) {
+    bool fits(int x, int y) {
+      for (var ox = 0; ox < gap; ox++) {
+        for (var oy = 0; oy < gap; oy++) {
+          var free = true;
+          for (var i = 0; i < gap && free; i++) {
+            for (var j = 0; j < gap && free; j++) {
+              free = !rockTile(x - ox + i, y - oy + j);
+            }
+          }
+          if (free) return true;
+        }
+      }
+      return false;
+    }
+
     final seen = <(int, int)>{};
     final todo = [((start.x / TlConfig.tile).floor(), (start.y / TlConfig.tile).floor())];
     while (todo.isNotEmpty) {
       final (x, y) = todo.removeLast();
-      if (solidTile(x, y) || !wide(x, y) || !seen.add((x, y))) continue;
+      if (rockTile(x, y) || !fits(x, y) || !seen.add((x, y))) continue;
       todo.addAll([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
     }
     return seen;

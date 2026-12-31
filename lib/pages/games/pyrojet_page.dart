@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -543,6 +544,16 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         }
       }
       if (_g.phase == PyPhase.ready || _g.phase == PyPhase.over) {
+        // Steuerkreuz links/rechts wählt die Schwierigkeit, Y öffnet Ton und Rüttler.
+        final step = k == LogicalKeyboardKey.arrowLeft ? -1 : (k == LogicalKeyboardKey.arrowRight ? 1 : 0);
+        if (step != 0) {
+          _setDiff((_g.difficulty.index + step) % PyDifficulty.values.length);
+          return KeyEventResult.handled;
+        }
+        if (k == LogicalKeyboardKey.gameButtonY) {
+          unawaited(_soundSheet().then((_) => _focus.requestFocus()));
+          return KeyEventResult.handled;
+        }
         if (k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.gameButtonB || k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonStart) {
           _begin();
           return KeyEventResult.handled;
@@ -555,7 +566,8 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     } else if (e is KeyUpEvent) {
       _keys.remove(k);
     }
-    return KeyEventResult.ignored;
+    // Zurück bleibt Zurück; alle anderen Tasten gehören dem Spiel, sonst macht Android daraus „Zurück“ oder einen Klick.
+    return k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.escape ? KeyEventResult.ignored : KeyEventResult.handled;
   }
 
   void _continue() {
@@ -753,6 +765,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
             IconButton(key: const Key('pyro-pause'), tooltip: _paused ? 'Weiter' : 'Pause', icon: Icon(_paused ? Icons.play_arrow : Icons.pause), onPressed: _togglePause),
             PopupMenuButton<String>(
               key: const Key('pyro-menu'),
+              onCanceled: _focus.requestFocus,
               onSelected: (v) async {
                 if (v == 'classic') _setClassic(true);
                 if (v == 'modern') _setClassic(false);
@@ -762,6 +775,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 if (v.startsWith('diff')) _setDiff(int.parse(v.substring(4)));
                 if (v == 'stats') await showGameStats(context);
                 if (v == 'sound') await _soundSheet();
+                _focus.requestFocus();
                 setState(() {});
               },
               itemBuilder: (_) => [
@@ -813,7 +827,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         fit: StackFit.expand,
         children: [
           CustomPaint(painter: stows.pyroHd.value ? PyHdPainter(_g, _tick) : PyPainter(_g, _tick, _scan)),
-          if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder Taste A zum Start', diff: true),
+          if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder A: Start · ◀ ▶ Stufe · Y Ton', diff: true),
           if (_g.phase == PyPhase.over) _msg('GAME OVER', '${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}\ntippen für neuen Flug', diff: true),
           if (_g.phase == PyPhase.won) _won(),
           if (_paused) _msg('PAUSE', 'Start-Taste oder Pause-Knopf'),

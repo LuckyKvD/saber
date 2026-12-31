@@ -46,14 +46,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   /// Schwebender Stick: Ausgangspunkt und Ausschlag.
   Offset? _touchFrom;
   var _touch = Offset.zero;
-  var _touchReel = 0.0;
   var _touchFire = false, _touchBomb = false;
 
   /// Kurze Meldung oben, mit der Spielzeit, bis zu der sie steht.
   String? _toast;
   var _toastUntil = 0.0;
 
-  static const _sounds = {'shoot': ('tl_shot', 0.35), 'drop': ('tl_bomb', 0.6), 'bomb': ('tl_bang', 0.9), 'kill': ('tl_bang', 0.6), 'destroyed': ('tl_bang', 1.0), 'crash': ('tl_bang', 1.0), 'hurt': ('tl_hurt', 0.9), 'hit': ('tl_hurt', 0.8), 'enemyshot': ('tl_shot', 0.2), 'rescue': ('tl_rescue', 0.8), 'delivered': ('tl_rescue', 1.0), 'won': ('tl_rescue', 1.0)};
+  static const _sounds = {'shoot': ('tl_shot', 0.35), 'drop': ('tl_bomb', 0.6), 'bomb': ('tl_bang', 0.9), 'kill': ('tl_bang', 0.6), 'break': ('tl_bang', 0.5), 'destroyed': ('tl_bang', 1.0), 'crash': ('tl_bang', 1.0), 'hurt': ('tl_hurt', 0.9), 'enemyshot': ('tl_shot', 0.2), 'rescue': ('tl_rescue', 0.8), 'delivered': ('tl_rescue', 1.0), 'won': ('tl_rescue', 1.0)};
+  static const _powerSound = ('tl_rescue', 0.7);
   static const _game2 = MethodChannel('de.luckykvd.feder/gamesound');
 
   @override
@@ -72,13 +72,22 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   }
 
   Future<void> _load() async {
-    final level = widget.level ?? TlLevel.parse('Moosgrotte', await rootBundle.loadString('assets/tiefenlicht/level1.txt'));
+    final level = widget.level ?? TlLevel.parse('Höhlenwerk', await rootBundle.loadString('assets/tiefenlicht/level1.txt'));
     if (!mounted) return;
     setState(() {
-      _game = TlGame(level);
+      _game = TlGame(level, difficulty: _difficulty);
       _scene = TlScene(level);
     });
+    _focus.requestFocus();
   }
+
+  static TlDifficulty get _difficulty => TlDifficulty.values[stows.tlDiff.value.clamp(0, TlDifficulty.values.length - 1)];
+
+  /// Nächste Stufe; vor dem Start gilt sie sofort, sonst beim Neuanfang.
+  void _cycleDifficulty() => setState(() {
+    stows.tlDiff.value = (_difficulty.index + 1) % TlDifficulty.values.length;
+    if (!_started) _game = TlGame(_game!.level, difficulty: _difficulty);
+  });
 
   static Future<void> _send(MethodChannel channel, String method, Map<String, Object?> args) async {
     try {
@@ -132,7 +141,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
 
   void _restart() => setState(() {
     final level = _game!.level;
-    _game = TlGame(level);
+    _game = TlGame(level, difficulty: _difficulty);
     _scene = TlScene(level);
     _started = true;
     _paused = false;
@@ -157,6 +166,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (!_started) ('start', 'Losfliegen', () => setState(() => _started = true)),
     if (_paused) ('resume', 'Weiter', _resume),
     if (_paused || _ended) ('restart', 'Neu anfangen', _restart),
+    ('diff', 'Schwierigkeit: ${_difficulty.label}', _cycleDifficulty),
     ('settings', 'Einstellungen', () => unawaited(_settings())),
     ('leave', 'Verlassen', () => unawaited(Navigator.of(context).maybePop())),
   ];
@@ -165,9 +175,6 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (!_menu) return;
     setState(() => _choice = (_choice + by) % _entries.length);
   }
-
-  static final _left2 = [LogicalKeyboardKey.gameButtonLeft2, LogicalKeyboardKey.keyQ];
-  static final _right2 = [LogicalKeyboardKey.gameButtonRight2, LogicalKeyboardKey.keyE];
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final k = event.logicalKey;
@@ -186,12 +193,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
       if (k == LogicalKeyboardKey.arrowUp) _move(-1);
       if (k == LogicalKeyboardKey.arrowDown) _move(1);
       if (ok) _entries[_choice.clamp(0, _entries.length - 1)].$3();
-      if (start && _paused) _resume();
+      if ((start || k == LogicalKeyboardKey.gameButtonB) && _paused) _resume();
       return KeyEventResult.handled;
     }
     if (start) _pause();
-    if (k == LogicalKeyboardKey.gameButtonB || k == LogicalKeyboardKey.space) _game?.winch();
-    if (k == LogicalKeyboardKey.keyL) _game?.toggleLight();
     if (k == LogicalKeyboardKey.gameButtonY || k == LogicalKeyboardKey.keyM) setState(() => _map = !_map);
     return KeyEventResult.handled;
   }
@@ -207,19 +212,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
       return (x * k, y * k);
     }
 
-    final swap = stows.tlSwapSticks.value;
-    var (x, y) = stick(swap ? 2 : 0);
-    final (ax, ay) = stick(swap ? 0 : 2);
+    var (x, y) = stick(stows.tlSwapSticks.value ? 2 : 0);
     x += _axes[6] + (held(LogicalKeyboardKey.arrowRight) ? 1 : 0) - (held(LogicalKeyboardKey.arrowLeft) ? 1 : 0) + _touch.dx;
     y += _axes[7] + (held(LogicalKeyboardKey.arrowDown) ? 1 : 0) - (held(LogicalKeyboardKey.arrowUp) ? 1 : 0) + _touch.dy;
     _input
-      ..fire = _touchFire || held(LogicalKeyboardKey.gameButtonA) || held(LogicalKeyboardKey.keyF)
-      ..bomb = _touchBomb || held(LogicalKeyboardKey.gameButtonX) || held(LogicalKeyboardKey.keyG)
+      ..fire = _touchFire || held(LogicalKeyboardKey.gameButtonA) || held(LogicalKeyboardKey.keyF) || held(LogicalKeyboardKey.space)
+      ..bomb = _touchBomb || held(LogicalKeyboardKey.gameButtonB) || held(LogicalKeyboardKey.gameButtonX) || held(LogicalKeyboardKey.keyG)
       ..x = x.clamp(-1, 1)
-      ..y = y.clamp(-1, 1)
-      ..aimX = ax
-      ..aimY = ay
-      ..reel = ((_right2.any(held) || _axes[5] > 0.3 ? 1 : 0) - (_left2.any(held) || _axes[4] > 0.3 ? 1 : 0) + _touchReel).clamp(-1, 1).toDouble();
+      ..y = y.clamp(-1, 1);
   }
 
   void _onTick(Duration now) {
@@ -242,9 +242,15 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
       // Je Bild zählt ein Ereignis nur einmal.
       for (final e in events.toSet()) {
         unawaited(TlRumble.play(e));
-        if (_sounds[e] case (final name, final volume) when stows.tlSound.value) unawaited(_send(_game2, 'play', {'name': name, 'volume': volume}));
+        if ((e.startsWith('power') ? _powerSound : _sounds[e]) case (final name, final volume) when stows.tlSound.value) unawaited(_send(_game2, 'play', {'name': name, 'volume': volume}));
         final note = switch (e) {
-          'nothing' => 'Nichts in Reichweite – näher heran, bis ein weißer Ring erscheint',
+          'refuel' => 'Tankstation: auftanken',
+          'ghost' => 'Geisterhubschrauber!',
+          'power0' => TlPowerKind.spread.label,
+          'power1' => TlPowerKind.shield.label,
+          'power2' => TlPowerKind.fuel.label,
+          'power3' => TlPowerKind.life.label,
+          'low' => 'Treibstoff knapp – zur Tankstation!',
           'shield' => 'Die Anlage ist geschützt: erst alle Verschütteten an Bord nehmen',
           'rescue' => 'An Bord!',
           'delivered' => 'In Sicherheit',
@@ -256,21 +262,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
           _toastUntil = game.time + 3;
         }
         switch (e) {
-          case 'wall':
-            scene.burst(game.x, game.y, const Color(0xFFB9A48C), 6, 90);
-          case 'hit':
-            scene.burst(game.x, game.y, const Color(0xFFB9A48C), 16, 160);
-            scene.shake = 0.6;
           case 'crash' || 'destroyed':
             scene.shake = 1;
-          case 'bomb' || 'hurt':
+          case 'bomb' || 'hurt' || 'break':
             scene.shake = 0.4;
-          case 'lantern':
-            scene.burst(game.x, game.y, const Color(0xFFFFE08A), 40, 140);
-          case 'broken':
-            scene.burst(game.x, game.y + 30, const Color(0xFFFF7A2A), 24, 150);
-          case 'secret':
-            scene.burst(game.x, game.y, const Color(0xFFE5D4FF), 30, 110);
           case 'won':
             _choice = 0;
         }
@@ -303,11 +298,12 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                       children: [
                         for (final (i, label) in const ['Aus', 'Schwach', 'Normal', 'Stark'].indexed)
                           ChoiceChip(
+                            autofocus: i == 0,
                             label: Text(label),
                             selected: stows.tlRumble.value == i,
                             onSelected: (_) {
                               set(() => stows.tlRumble.value = i);
-                              unawaited(TlRumble.play('grab'));
+                              unawaited(TlRumble.play('bomb'));
                             },
                           ),
                       ],
@@ -317,7 +313,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                   ListTile(title: const Text('Rüttler testen'), trailing: const Icon(Icons.vibration), onTap: () => unawaited(TlRumble.play('crash'))),
                   toggle('tl-sound', 'Geräusche', stows.tlSound.value, (v) => stows.tlSound.value = v),
                   toggle('tl-shake', 'Bildschirmwackeln', stows.tlShake.value, (v) => stows.tlShake.value = v),
-                  toggle('tl-swap', 'Linken und rechten Stick tauschen', stows.tlSwapSticks.value, (v) => stows.tlSwapSticks.value = v),
+                  toggle('tl-swap', 'Mit dem rechten Stick fliegen', stows.tlSwapSticks.value, (v) => stows.tlSwapSticks.value = v),
                   slider('Totzone der Sticks', stows.tlDeadZone.value, 0.05, 0.4, (v) => stows.tlDeadZone.value = v),
                   toggle('tl-left', 'Touch für Linkshänder', stows.tlLeftHanded.value, (v) => stows.tlLeftHanded.value = v),
                   slider('Größe der Touch-Knöpfe', stows.tlPadSize.value, 0.7, 1.5, (v) => stows.tlPadSize.value = v),
@@ -386,8 +382,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     final hint = switch (game) {
       _ when game.phase == TlPhase.crashed => 'Absturz',
       _ when game.time < _toastUntil => _toast,
-      _ when game.time < 6 && !_menu => _padUsed ? 'A: Kanone · X: Bombe · B: Winde · Y: Karte' : 'Links fliegen, rechts schießen',
-      _ when game.carried is TlPerson => 'Seil ganz einholen, dann steigt die Person ein',
+      _ when game.time < 8 && !_menu => _padUsed ? 'A: Kanone · X oder B: Bombe · Y: Karte · Eingang freibomben' : 'Links fliegen, rechts schießen · Eingang freibomben',
       _ => null,
     };
     return Column(
@@ -400,7 +395,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [bar(Icons.shield_outlined, game.hull, const Color(0xFF7FD6A0)), const SizedBox(height: 4), bar(Icons.bolt, game.energy, const Color(0xFFFFD36B))],
+                  children: [bar(Icons.shield_outlined, game.hull, const Color(0xFF7FD6A0)), const SizedBox(height: 4), bar(Icons.local_gas_station, game.fuel, const Color(0xFFFFD36B))],
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -435,16 +430,13 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   Widget _touchLayer(Size size) {
     final left = stows.tlLeftHanded.value;
     final s = stows.tlPadSize.value;
-    Widget button(String key, IconData icon, {VoidCallback? tap, ValueChanged<bool>? hold}) => Padding(
+    Widget button(String key, IconData icon, {required ValueChanged<bool> hold}) => Padding(
       padding: const EdgeInsets.all(5),
       child: Listener(
         key: Key('tl-$key'),
-        onPointerDown: (_) {
-          tap?.call();
-          hold?.call(true);
-        },
-        onPointerUp: (_) => hold?.call(false),
-        onPointerCancel: (_) => hold?.call(false),
+        onPointerDown: (_) => hold(true),
+        onPointerUp: (_) => hold(false),
+        onPointerCancel: (_) => hold(false),
         child: CircleAvatar(radius: 28 * s, backgroundColor: Colors.white24, child: Icon(icon, color: Colors.white, size: 26 * s)),
       ),
     );
@@ -501,8 +493,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                 opacity: stows.tlPadAlpha.value,
                 child: Column(
                   children: [
-                    Row(children: [button('reel-in', Icons.keyboard_arrow_up, hold: (on) => _touchReel = on ? -1 : 0), button('bomb', Icons.brightness_7, hold: (on) => _touchBomb = on), if (_game!.level.dark) button('light', Icons.flashlight_on_outlined, tap: _game!.toggleLight)]),
-                    Row(children: [button('reel-out', Icons.keyboard_arrow_down, hold: (on) => _touchReel = on ? 1 : 0), button('winch', Icons.anchor, tap: _game!.winch), button('fire', Icons.local_fire_department, hold: (on) => _touchFire = on)]),
+                    Row(children: [button('bomb', Icons.brightness_7, hold: (on) => _touchBomb = on), button('fire', Icons.local_fire_department, hold: (on) => _touchFire = on)]),
                   ],
                 ),
               ),
@@ -534,10 +525,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
                 Text(won ? 'Alle gerettet!' : (over ? 'Game Over' : (_paused ? 'Pause' : 'Tiefenlicht')), style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 24, fontWeight: FontWeight.w800)),
                 if (_pauseReason != null && _paused) Text(_pauseReason!, style: const TextStyle(color: Colors.white70)),
                 if (won || over)
-                  Text('${game.score} Punkte · $minutes:$seconds Minuten${game.secretFound ? ' · Geheimraum gefunden' : ''}', key: const Key('tl-result'), style: const TextStyle(color: Colors.white)),
+                  Text('${game.score} Punkte · $minutes:$seconds Minuten', key: const Key('tl-result'), style: const TextStyle(color: Colors.white)),
                 if (!_started)
                   const Text(
-                    'Rette alle Verschütteten, spreng die Bohranlage in der Tiefe und flieh zur Basis.\nLanden oder Winde – im Wasser hilft nur die Winde.',
+                    'Bomb den Eingang frei, rette alle durch langsames Überfliegen, spreng die Anlage ganz unten und kehr zur Basis zurück.\nFels ist tödlich. Aufsetzen nur auf Tankstationen.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white70),
                   ),

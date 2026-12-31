@@ -413,6 +413,7 @@ class Stows {
 
   /// Tiefenlicht: Rüttler (0 aus bis 3 stark), Gerät ersatzweise vibrieren, Totzone, Sticks tauschen,
   /// Linkshänder, Größe und Deckkraft der Touch-Knöpfe, Bildschirmwackeln.
+  final tlDiff = PlainStow('tlDiff', 1, volatile: !_isOnMainIsolate);
   final tlRumble = PlainStow('tlRumble', 2, volatile: !_isOnMainIsolate);
   final tlDeviceRumble = PlainStow('tlDeviceRumble', false, volatile: !_isOnMainIsolate);
   final tlDeadZone = PlainStow('tlDeadZone', 0.15, volatile: !_isOnMainIsolate);

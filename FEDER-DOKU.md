@@ -2961,3 +2961,8 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 ## 2.19.2
 
 - Verbrauch: Zählernummer je Zähler erfassen, anzeigen (Übersicht, PDF) und berichtigen; neue Nummer beim Ablesen löst den Zählerwechsel mit Übergabeangaben aus. Behoben: Ein Wechsel ohne gespeicherte alte Nummer wurde nicht erkannt.
+
+## 2.19.3
+
+- Tiefenlicht vereinfacht: Start über Gelände mit Panzern und Minen, Eingang freibomben, große Höhlen mit breiten Gängen und Sperren zum Wegschießen. Fels ist tödlich, Aufsetzen nur auf Tankstationen, Retten durch langsames Überfliegen, Schuss in Flugrichtung, ohne Stick wird geschwebt. Winde, Glutkerne, Türme, Wasser und Zielstrahl entfallen. Rüttler länger und kräftiger.
+- Dazu: Power-Ups (Streuschuss, Schutzschild, voller Tank, Extraleben), Geisterhubschrauber, drei Schwierigkeitsgrade. Pyrojet und Tiefenlicht: Controller-Tasten bleiben im Spiel und bedienen auch Start- und Pausenanzeige.

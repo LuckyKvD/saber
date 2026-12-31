@@ -9,19 +9,19 @@ import 'package:saber/data/games/tiefenlicht/tl_level.dart';
 import 'package:saber/data/games/tiefenlicht/tl_rumble.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_page.dart';
 
-TlLevel moss() => TlLevel.parse('Moosgrotte', File('assets/tiefenlicht/level1.txt').readAsStringSync());
+TlLevel cave() => TlLevel.parse('Höhlenwerk', File('assets/tiefenlicht/level1.txt').readAsStringSync());
 
-/// Ein leerer Raum zum Prüfen der Physik.
-TlLevel room() => TlLevel.parse('Raum', [
-  '#' * 30,
-  for (var y = 0; y < 18; y++) y == 2 ? '#..S${'.' * 25}#' : (y == 17 ? '#${'.' * 8}K${'.' * 10}T${'.' * 6}X.#' : '#${'.' * 28}#'),
-  '#' * 30,
-].join('\n'));
+TlLevel map(List<String> rows) => TlLevel.parse('Test', rows.join('\n'));
 
-void fly(TlGame g, double seconds, {double x = 0, double y = 0}) {
+/// Ein leerer Raum mit Basis links oben.
+TlLevel room() => map(['#' * 30, for (var y = 0; y < 16; y++) y == 2 ? '#..S${'.' * 25}#' : '#${'.' * 28}#', '#' * 30]);
+
+void fly(TlGame g, double seconds, {double x = 0, double y = 0, bool fire = false, bool bomb = false}) {
   final input = TlInput()
     ..x = x
-    ..y = y;
+    ..y = y
+    ..fire = fire
+    ..bomb = bomb;
   for (var t = 0.0; t < seconds; t += TlConfig.step) {
     g.step(input);
   }
@@ -30,209 +30,181 @@ void fly(TlGame g, double seconds, {double x = 0, double y = 0}) {
 void main() {
   setUpAll(FlavorConfig.setupFromEnvironment);
 
-  test('Alle Orte der Karte sind durch breite Gänge erreichbar; die Karte ist hell', () {
-    final level = moss();
+  test('Alle Orte der Karte sind durch mindestens vier Kacheln breite Gänge erreichbar', () {
+    final level = cave();
     final seen = level.reachable();
-    (int, int) tile(TlPoint p) => ((p.x / TlConfig.tile).floor(), (p.y / TlConfig.tile).floor());
-    expect(level.dark, isFalse);
+    (int, int) tile(TlPoint p) => ((p.x / TlConfig.tile).floor(), ((p.y - 1) / TlConfig.tile).floor());
     expect(level.people, hasLength(6));
-    expect(level.people.where((p) => level.waterAt(p.x, p.y)), hasLength(2));
-    expect(level.plant, isNotNull);
-    expect(level.turrets, isNotEmpty);
-    for (final p in [level.start, level.plant!, ...level.people, ...level.towers, ...level.cores, ...level.springs, ...level.secrets]) {
+    expect(level.pads.length, greaterThanOrEqualTo(5));
+    expect(level.tanks, isNotEmpty);
+    expect(level.mines, isNotEmpty);
+    for (final p in [level.plant!, ...level.people, ...level.pads]) {
       expect(seen, contains(tile(p)), reason: 'nicht erreichbar: ${tile(p)}');
     }
-    expect(level.cols * TlConfig.tile, greaterThan(TlConfig.viewHeight * 3));
+    // Kein Geschütz in Reichweite einer Tankstation beim Wiedereinstieg.
+    for (final pad in level.pads) {
+      for (final t in [...level.turrets, ...level.tanks]) {
+        expect((Offset(t.x, t.y) - Offset(pad.x, pad.y)).distance, greaterThan(TlConfig.turretRange));
+      }
+    }
   });
 
-  test('Ohne Schub sinkt die Motte sanft, mit Stick fliegt sie stufenlos', () {
-    final g = TlGame(room());
-    final y = g.y, x = g.x;
-    fly(g, 0.5);
-    expect(g.y, greaterThan(y));
-    expect(g.vy, lessThan(TlConfig.softImpact));
-    g.reset();
-    fly(g, 0.5, x: 0.4);
-    final slow = g.x - x;
-    g.reset();
-    fly(g, 0.5, x: 1);
-    expect(g.x - x, greaterThan(slow * 1.5));
+  test('Ohne Stick schwebt der Hubschrauber; die Flugrichtung bestimmt die Schussrichtung', () {
+    final g = TlGame(room())
+      ..x = 400
+      ..y = 300;
+    fly(g, 2);
+    expect(g.y, closeTo(300, 0.1));
+    fly(g, 0.3, x: -1);
+    expect(g.facing, -1);
+    fly(g, 0.01, fire: true);
+    expect(g.shots.single.vx, lessThan(0));
+    fly(g, 0.3, x: 1);
+    expect(g.facing, 1);
   });
 
-  test('Weiches Aufsetzen kostet nichts, ein harter Treffer schon', () {
-    final g = TlGame(room());
-    fly(g, 12);
-    expect(g.hull, 100);
-    expect(g.wallTouches, 0);
-    g.reset();
-    fly(g, 4, x: 1);
-    expect(g.hull, lessThan(100));
-    expect(g.takeEvents(), anyOf(contains('wall'), contains('hit')));
+  test('Fels ist tödlich, auf der Tankstation wird gelandet und getankt', () {
+    final g = TlGame(room())
+      ..x = 400
+      ..y = 300;
+    fly(g, 3, y: 1);
+    expect(g.phase, isNot(TlPhase.flying));
+    expect(g.lives, TlDifficulty.normal.lives - 1);
+    final pads = TlGame(map(['#' * 20, '#${'.' * 18}#', '#${'.' * 18}#', '#..S.......P.......#', '#' * 20]));
+    final pad = pads.level.pads.last;
+    pads
+      ..x = pad.x
+      ..y = pad.y - 50
+      ..fuel = 40;
+    for (var i = 0; i < 240 && !pads.landed; i++) {
+      pads.step(TlInput()..y = 0.5);
+    }
+    expect(pads.landed, isTrue);
+    fly(pads, 1, y: 0.3);
+    expect(pads.phase, TlPhase.flying);
+    expect(pads.fuel, greaterThan(60));
+    expect(pads.lastPad, pad);
   });
 
-  test('Glutkern greifen, am Seil halten und am Turm abliefern', () {
-    final g = TlGame(room());
-    final core = g.cores.single;
+  test('Bomben öffnen Sperren; ein neues Spiel schließt sie wieder', () {
+    final level = map(['#' * 12, '#..S.......#', '#..........#', '####====####', '#..........#', '#' * 12]);
+    final g = TlGame(level);
+    expect(level.solidTile(5, 3), isTrue);
     g
-      ..x = core.x
-      ..y = core.y - 50
-      ..winch();
-    expect(g.carried, same(core));
-    fly(g, 1, y: -0.6);
-    final d = (Offset(g.x, g.y) - Offset(core.x, core.y)).distance;
-    expect(d, lessThanOrEqualTo(g.rope + 3));
-    final tower = g.level.towers.single;
-    core
-      ..x = tower.x
-      ..y = tower.y;
-    g
-      ..x = tower.x
-      ..y = tower.y - 40;
-    g.step(TlInput());
-    expect(g.lit, {0});
-    expect(g.carried, isNull);
+      ..x = 6 * TlConfig.tile
+      ..y = 2 * TlConfig.tile;
+    fly(g, 1.5, bomb: true);
+    expect(level.solidTile(5, 3), isFalse);
+    g.reset();
+    expect(level.solidTile(5, 3), isTrue);
   });
 
-  test('Winde ohne Ziel meldet sich', () {
-    final g = TlGame(room())..winch();
-    expect(g.takeEvents(), contains('nothing'));
-  });
-
-  test('Gelandet steigt ein, an der Basis abgesetzt; danach Anlage und Flucht', () {
-    final g = TlGame(TlLevel.parse('Rettung', ['#' * 20, '#${'.' * 18}#', '#..S.....M....R....#', '#' * 20].join('\n')));
+  test('Langsam darüber rettet, an der Basis abgesetzt; danach Anlage und Flucht', () {
+    final g = TlGame(map(['#' * 24, '#${'.' * 22}#', '#${'.' * 22}#', '#..S......M......R.....#', '#' * 24]));
     expect(g.shielded, isTrue);
     final person = g.people.single;
-    // Schutzschild: die Anlage nimmt keinen Schaden.
     g
-      ..x = g.level.plant!.x - 60
-      ..y = 3 * TlConfig.tile - TlConfig.mothRadius;
-    fly(g, 0.5);
-    g.facing = 1;
-    g.step(TlInput()..fire = true);
-    fly(g, 0.4);
-    expect(g.plantHp, TlConfig.plantHits);
-    // Neben der Person aufsetzen: sie kommt und steigt ein.
+      ..x = person.at.x
+      ..y = person.at.y - 30
+      ..vx = 400;
+    g.step(TlInput());
+    expect(g.aboard, 0, reason: 'zu schnell');
     g
-      ..x = person.x - 40
-      ..vx = 0
-      ..vy = 0;
-    fly(g, 2);
+      ..x = person.at.x
+      ..vx = 0;
+    g.step(TlInput());
     expect(g.aboard, 1);
     expect(g.shielded, isFalse);
-    for (var i = 0; i < 60 && !g.plantDestroyed; i++) {
+    final plant = g.level.plant!;
+    for (var i = 0; i < 40 && !g.plantDestroyed; i++) {
       g
-        ..x = g.level.plant!.x - 60
-        ..y = 3 * TlConfig.tile - TlConfig.mothRadius
+        ..x = plant.x - 90
+        ..y = plant.y
+        ..vx = 0
+        ..vy = 0
         ..facing = 1;
-      g.step(TlInput()..fire = true);
-      fly(g, 0.25);
+      fly(g, 0.2, fire: true);
     }
     expect(g.plantDestroyed, isTrue);
-    expect(g.phase, TlPhase.flying);
     g
       ..x = g.level.start.x
-      ..y = g.level.start.y;
+      ..y = g.level.start.y - 20;
     g.step(TlInput());
     expect(g.saved, 1);
     expect(g.phase, TlPhase.won);
   });
 
-  test('Mit der Winde ganz eingeholt klettert die Person an Bord', () {
-    final g = TlGame(TlLevel.parse('See', ['#' * 12, '#.S........#', '#..........#', '#~~~~W~~~~~#', '#' * 12].join('\n')));
-    final person = g.people.single;
-    expect(person.swims, isTrue);
+  test('Geschütze warnen vor dem Schuss, Minen kosten die halbe Hülle', () {
+    final g = TlGame(map(['#' * 20, '#..S${'.' * 15}#', '#${'.' * 9}N${'.' * 8}#', '#${'.' * 18}#', '#........B.........#', '#' * 20]));
+    final turret = g.foes.firstWhere((f) => f.kind == TlFoeKind.turret);
+    final mine = g.foes.firstWhere((f) => f.kind == TlFoeKind.mine);
     g
-      ..x = person.x
-      ..y = person.y - 60
-      ..winch();
-    expect(g.carried, same(person));
-    final input = TlInput()
-      ..reel = -1
-      ..y = -0.3;
-    for (var i = 0; i < 240 && g.aboard == 0; i++) {
-      g.step(input);
-    }
-    expect(g.aboard, 1);
-  });
-
-  test('Geschütze warnen vor dem Schuss; Bomben zerstören sie; ohne Leben ist Schluss', () {
-    final level = TlLevel.parse('Geschütz', ['#' * 20, '#.S${'.' * 16}#', '#${'.' * 18}#', '#........B.........#', '#' * 20].join('\n'));
-    final g = TlGame(level);
-    final turret = g.foes.single;
-    g
-      ..x = turret.x
-      ..y = turret.y - 70;
+      ..x = mine.x
+      ..y = mine.y;
+    g.step(TlInput());
+    expect(g.hull, 100 - TlConfig.mineDamage);
+    expect(mine.alive, isFalse);
     var warned = false;
-    for (var i = 0; i < 480 && g.enemyShots.isEmpty; i++) {
+    for (var i = 0; i < 600 && g.enemyShots.isEmpty; i++) {
       g
-        ..y = turret.y - 70
+        ..x = turret.x - 60
+        ..y = turret.y - 60
+        ..vx = 0
         ..vy = 0;
       g.step(TlInput());
       warned = warned || turret.warn > 0;
     }
     expect(warned, isTrue);
     expect(g.enemyShots, isNotEmpty);
-    g
-      ..y = turret.y - 70
-      ..vx = 0
-      ..vy = 0;
-    g.step(TlInput()..bomb = true);
-    fly(g, 0.6, y: -1);
-    expect(turret.alive, isFalse);
-    expect(g.kills, 1);
-    g
-      ..lives = 1
-      ..hull = 1
-      ..x = 300
-      ..y = 60
-      ..vx = 500;
-    fly(g, 1.4, x: 1);
+  });
+
+  test('Ohne Treibstoff sackt er ab; ohne Leben ist Schluss', () {
+    final g = TlGame(room())
+      ..x = 400
+      ..y = 200
+      ..fuel = 0
+      ..lives = 1;
+    fly(g, 3);
     expect(g.phase, TlPhase.over);
   });
 
-  test('Energie sinkt beim Fliegen und lädt an der Startplatte; leer geht es langsam weiter', () {
-    final g = TlGame(room())
-      ..x = 500
-      ..y = 300
-      ..energy = 50;
-    g.step(TlInput()..x = 1);
-    expect(g.energy, lessThan(50));
+  test('Jeder dritte Abschuss bringt ein Power-Up; der Streuschuss schießt dreifach', () {
+    final g = TlGame(map(['#' * 30, '#..S${'.' * 25}#', '#${'.' * 28}#', '#${'.' * 8}N.N.N${'.' * 15}#', '#${'.' * 28}#', '#' * 30]));
+    for (final mine in [...g.foes]) {
+      g
+        ..x = mine.x - 40
+        ..y = mine.y - 2
+        ..vx = 0
+        ..vy = 0
+        ..facing = 1;
+      fly(g, 0.25, fire: true);
+    }
+    expect(g.kills, 3);
+    final power = g.powers.single;
+    expect(power.kind, TlPowerKind.spread);
     g
-      ..x = g.level.start.x
-      ..y = g.level.start.y;
-    fly(g, 1);
-    expect(g.energy, greaterThan(70));
-    g
-      ..x = 500
-      ..y = 300
-      ..energy = 0;
-    fly(g, 0.3, x: 1);
-    expect(g.vx, greaterThan(20));
+      ..x = power.x
+      ..y = power.y
+      ..shots.clear();
+    fly(g, 0.01);
+    expect(g.spread, greaterThan(0));
+    fly(g, 0.3);
+    g.shots.clear();
+    fly(g, 0.01, fire: true);
+    expect(g.shots, hasLength(3));
   });
 
-  test('Nach einem Absturz geht es an der Startplatte weiter, der Kern liegt wieder am Fundort', () {
-    final g = TlGame(room());
-    final core = g.cores.single;
+  test('Geisterhubschrauber erscheinen nur tief unten; Schwierigkeit ändert die Leben', () {
+    final deep = map(['#' * 20, '#..S${'.' * 15}#', for (var i = 0; i < 30; i++) '#${'.' * 18}#', '#' * 20]);
+    final g = TlGame(deep, difficulty: TlDifficulty.hard);
+    expect(g.lives, 3);
+    fly(g, TlDifficulty.hard.ghostEvery + 1);
+    expect(g.foes, isEmpty);
     g
-      ..x = core.x
-      ..y = core.y - 40
-      ..winch()
-      ..hull = 1
-      ..x = 860
-      ..y = 200
-      ..vx = 400;
-    core
-      ..x = 860
-      ..y = 230;
-    g.step(TlInput()..x = 1);
-    for (var i = 0; i < 20 && g.phase == TlPhase.flying; i++) {
-      g.step(TlInput()..x = 1);
-    }
-    expect(g.phase, TlPhase.crashed);
-    expect(core.x, core.home.x);
-    fly(g, TlConfig.respawnAfter + 0.1);
-    expect(g.phase, TlPhase.flying);
-    expect(g.hull, 100);
+      ..x = 300
+      ..y = TlConfig.ghostDepth + 100;
+    fly(g, TlDifficulty.hard.ghostEvery + 0.1);
+    expect(g.foes.single.kind, TlFoeKind.ghost);
   });
 
   test('Jedes Spielereignis mit Rüttler hat ein gültiges Muster', () {
@@ -247,7 +219,7 @@ void main() {
   });
 
   testWidgets('Die Seite startet, zeichnet und pausiert', (t) async {
-    await t.pumpWidget(MaterialApp(home: TiefenlichtPage(level: moss())));
+    await t.pumpWidget(MaterialApp(home: TiefenlichtPage(level: cave())));
     await t.pump();
     await t.pump(const Duration(milliseconds: 50));
     await t.tap(find.byKey(const Key('tl-start')));

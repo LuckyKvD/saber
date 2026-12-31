@@ -34,13 +34,13 @@ class TlScene {
     final jitter = Random(11);
     for (var y = 0; y < level.rows; y++) {
       for (var x = 0; x < level.cols; x++) {
-        if (!level.solidTile(x, y)) continue;
+        if (!level.rockTile(x, y)) continue;
         final (rim, body) = _rock.putIfAbsent((x ~/ chunk, y ~/ chunk), () => (Path(), Path()));
         final rect = Rect.fromLTWH(x * t - 0.5, y * t - 0.5, t + 1, t + 1);
         body.addRect(rect);
         rim.addRect(rect);
         for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
-          if (level.solidTile(x + dx, y + dy)) continue;
+          if (level.rockTile(x + dx, y + dy)) continue;
           for (var i = 0; i < 3; i++) {
             final along = (i + 0.5) / 3 * t - t / 2;
             final c = Offset((x + 0.5 + dx * 0.4) * t + (dy != 0 ? along : 0), (y + 0.5 + dy * 0.4) * t + (dx != 0 ? along : 0));
@@ -133,23 +133,24 @@ class TlPainter extends CustomPainter {
       oy += cos(scene.clock * 77) * scene.shake * 5;
     }
     canvas.translate(-ox, -oy);
-    _water(canvas, view);
     _rock(canvas, view);
+    _barriers(canvas, view);
     _places(canvas);
-    _cores(canvas);
     _people(canvas);
     _foes(canvas);
+    _powers(canvas);
     _shots(canvas);
-    if (game.phase != TlPhase.crashed) _moth(canvas);
+    if (game.phase != TlPhase.crashed) {
+      _moth(canvas);
+      if (game.shield > 0) {
+        canvas.drawCircle(Offset(game.x, game.y), 24, Paint()..color = const Color(0xCC9B7CFF)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+      }
+    }
     final paint = Paint();
     for (final s in scene.sparks) {
       if (s.life > 0) canvas.drawCircle(Offset(s.x, s.y), 1.8, paint..color = s.color.withValues(alpha: s.color.a * min(1, s.life * 2)));
     }
     canvas.translate(ox, oy);
-    if (game.level.dark) {
-      _darkness(canvas, view, ox, oy);
-      _dust(canvas, view, ox, oy);
-    }
     _arrow(canvas, view, ox, oy);
     canvas.restore();
     if (map) _map(canvas, size);
@@ -163,12 +164,10 @@ class TlPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: game.level.dark ? const [Color(0xFF10262B), Color(0xFF1B3A34), Color(0xFF0C1A1C)] : const [Color(0xFF8FD0DE), Color(0xFF6FB3B8), Color(0xFF3F7F86)],
+          colors: const [Color(0xFF8FD0DE), Color(0xFF6FB3B8), Color(0xFF3F7F86)],
         ).createShader(Offset.zero & view),
     );
-    for (final (depth, color, step, len) in game.level.dark
-        ? const [(0.15, Color(0xFF1F403C), 130.0, 150.0), (0.3, Color(0xFF173330), 90.0, 110.0), (0.55, Color(0xFF10272A), 70.0, 80.0)]
-        : const [(0.15, Color(0xFF5F9DA2), 130.0, 150.0), (0.3, Color(0xFF4C878D), 90.0, 110.0), (0.55, Color(0xFF3A7078), 70.0, 80.0)]) {
+    for (final (depth, color, step, len) in const [(0.15, Color(0xFF5F9DA2), 130.0, 150.0), (0.3, Color(0xFF4C878D), 90.0, 110.0), (0.55, Color(0xFF3A7078), 70.0, 80.0)]) {
       final shift = scene.camX * depth, lift = scene.camY * depth * 0.4;
       final paint = Paint()..color = color;
       for (var i = (shift / step).floor() - 1; i * step - shift < view.width + step; i++) {
@@ -185,12 +184,12 @@ class TlPainter extends CustomPainter {
 
   void _rock(Canvas canvas, Size view) {
     const size = TlConfig.tile * TlScene.chunk;
-    final rim = Paint()..color = game.level.dark ? const Color(0xFF4E7A45) : const Color(0xFF8CC152);
+    final rim = Paint()..color = const Color(0xFF8CC152);
     final body = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: game.level.dark ? const [Color(0xFF3A3440), Color(0xFF221F2A), Color(0xFF38303A)] : const [Color(0xFF8A6A50), Color(0xFF6B4F3E), Color(0xFF7D5E47)],
+        colors: const [Color(0xFF8A6A50), Color(0xFF6B4F3E), Color(0xFF7D5E47)],
         tileMode: TileMode.mirror,
       ).createShader(const Rect.fromLTWH(0, 0, 420, 420));
     final chunks = <(Path, Path)>[];
@@ -209,35 +208,36 @@ class TlPainter extends CustomPainter {
 
   Paint _glow(Offset at, double r, Color color) => Paint()..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: at, radius: r));
 
-  void _places(Canvas canvas) {
+  /// Sperren: gestreifte Blöcke, die man wegschießen kann.
+  void _barriers(Canvas canvas, Size view) {
+    const t = TlConfig.tile;
     final level = game.level;
-    final start = Offset(level.start.x, level.start.y);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: start.translate(0, 13), width: 52, height: 7), const Radius.circular(3)), Paint()..color = const Color(0xFF7FA8B8));
-    for (var i = 0; i < level.towers.length; i++) {
-      final at = Offset(level.towers[i].x, level.towers[i].y);
-      final on = game.lit.contains(i);
-      final stone = Paint()..color = const Color(0xFF8A7F72);
-      canvas
-        ..drawPath(Path()..moveTo(at.dx - 13, at.dy + 16)..lineTo(at.dx - 7, at.dy - 8)..lineTo(at.dx + 7, at.dy - 8)..lineTo(at.dx + 13, at.dy + 16)..close(), stone)
-        ..drawRect(Rect.fromCenter(center: at.translate(0, -17), width: 18, height: 17), Paint()..color = const Color(0xFF4B4238))
-        ..drawRect(Rect.fromCenter(center: at.translate(0, -17), width: 11, height: 11), Paint()..color = on ? const Color(0xFFFFD36B) : const Color(0xFF26313A))
-        ..drawPath(Path()..moveTo(at.dx - 12, at.dy - 25)..lineTo(at.dx, at.dy - 37)..lineTo(at.dx + 12, at.dy - 25)..close(), stone);
-      if (on) canvas.drawCircle(at.translate(0, -17), 40, _glow(at.translate(0, -17), 40, const Color(0x99FFC14D)));
-    }
-    for (final q in level.springs) {
-      final at = Offset(q.x, q.y + 12);
-      canvas.drawOval(Rect.fromCenter(center: at, width: 46, height: 12), Paint()..color = const Color(0xFF3FB6C9));
-      for (var i = 0; i < 5; i++) {
-        final k = (scene.clock * 0.6 + i / 5) % 1;
-        canvas.drawCircle(at.translate(sin(i * 2.4 + scene.clock) * 12, -k * 40), 2 + k * 3, Paint()..color = Color.fromRGBO(190, 240, 255, 0.6 * (1 - k)));
+    final block = Paint()..color = const Color(0xFFD9A62E);
+    final stripe = Paint()
+      ..color = const Color(0xFF4A3416)
+      ..strokeWidth = 4;
+    for (var y = (scene.camY / t).floor() - 1; y <= ((scene.camY + view.height) / t).floor() + 1; y++) {
+      for (var x = (scene.camX / t).floor() - 1; x <= ((scene.camX + view.width) / t).floor() + 1; x++) {
+        if (!level.barrierTile(x, y)) continue;
+        canvas
+          ..drawRect(Rect.fromLTWH(x * t + 1, y * t + 1, t - 2, t - 2), block)
+          ..drawLine(Offset(x * t + 5, y * t + t - 5), Offset(x * t + t - 5, y * t + 5), stripe);
       }
     }
-    for (final s in level.secrets) {
-      if (game.secretFound) continue;
-      final at = Offset(s.x, s.y + sin(scene.clock * 2) * 3);
+  }
+
+  /// Tankstationen mit Zapfsäule, die Basis mit eigener Farbe.
+  void _places(Canvas canvas) {
+    final level = game.level;
+    for (final pad in level.pads) {
+      final base = (pad.x - level.start.x).abs() < 1 && (pad.y - level.start.y - TlConfig.mothRadius).abs() < 1;
+      final used = game.lastPad == pad;
+      final at = Offset(pad.x, pad.y);
       canvas
-        ..drawCircle(at, 18, _glow(at, 18, const Color(0x88C9A7FF)))
-        ..drawPath(Path()..moveTo(at.dx, at.dy - 8)..lineTo(at.dx + 6, at.dy)..lineTo(at.dx, at.dy + 8)..lineTo(at.dx - 6, at.dy)..close(), Paint()..color = const Color(0xFFE5D4FF));
+        ..drawRect(Rect.fromLTWH(at.dx - TlConfig.padHalf, at.dy - 1, TlConfig.padHalf * 2, 8), Paint()..color = base ? const Color(0xFF7FE0FF) : const Color(0xFFE5E9EE))
+        ..drawRect(Rect.fromLTWH(at.dx - TlConfig.padHalf, at.dy + 7, TlConfig.padHalf * 2, 3), Paint()..color = const Color(0xFF39424B))
+        ..drawRect(Rect.fromLTWH(at.dx + 26, at.dy - 22, 12, 21), Paint()..color = const Color(0xFFD14545))
+        ..drawRect(Rect.fromLTWH(at.dx + 28, at.dy - 19, 8, 6), Paint()..color = used ? const Color(0xFF8CFF9A) : const Color(0xFFFFFFFF));
     }
     if (level.plant case final plant?) _plant(canvas, Offset(plant.x, plant.y));
   }
@@ -282,48 +282,24 @@ class TlPainter extends CustomPainter {
     }
   }
 
-  void _water(Canvas canvas, Size view) {
-    const t = TlConfig.tile;
-    final level = game.level;
-    final water = Paint()..color = const Color(0xBB2E86C1);
-    final crest = Paint()
-      ..color = const Color(0xFFBFE9FF)
-      ..strokeWidth = 2;
-    for (var y = (scene.camY / t).floor() - 1; y <= ((scene.camY + view.height) / t).floor() + 1; y++) {
-      for (var x = (scene.camX / t).floor() - 1; x <= ((scene.camX + view.width) / t).floor() + 1; x++) {
-        if (!level.waterTile(x, y)) continue;
-        canvas.drawRect(Rect.fromLTWH(x * t, y * t, t + 0.5, t + 0.5), water);
-        if (!level.waterTile(x, y - 1) && !level.solidTile(x, y - 1)) {
-          final wave = sin(scene.clock * 3 + x) * 2;
-          canvas.drawLine(Offset(x * t, y * t + wave), Offset((x + 1) * t, y * t - wave), crest);
-        }
-      }
-    }
-  }
-
   void _people(Canvas canvas) {
     for (final p in game.people) {
-      if (p.where != TlWhere.waiting) continue;
-      final held = identical(p, game.carried);
+      if (!p.waiting) continue;
       // Winken, damit man sie sieht.
-      final wave = p.walking || held ? 0.0 : sin(scene.clock * 6 + p.home.x);
+      final wave = sin(scene.clock * 6 + p.at.x);
       final skin = Paint()..color = const Color(0xFFFFD2A8);
       final suit = Paint()
         ..color = const Color(0xFFE5483B)
         ..strokeWidth = 2.6
         ..strokeCap = StrokeCap.round;
-      final at = Offset(p.x, p.y);
-      final step = p.walking ? sin(scene.clock * 12) * 3 : 2.5;
+      final at = Offset(p.at.x, p.at.y);
       canvas
         ..drawCircle(at.translate(0, -6), 3.6, skin)
         ..drawLine(at.translate(0, -3), at.translate(0, 3), suit)
         ..drawLine(at.translate(0, -1), at.translate(-5, -3 - wave * 4), suit)
-        ..drawLine(at.translate(0, -1), at.translate(5, -3 + wave * 4), suit);
-      if (!p.swims || held) {
-        canvas
-          ..drawLine(at.translate(0, 3), at.translate(-step, 8), suit)
-          ..drawLine(at.translate(0, 3), at.translate(step, 8), suit);
-      }
+        ..drawLine(at.translate(0, -1), at.translate(5, -3 + wave * 4), suit)
+        ..drawLine(at.translate(0, 3), at.translate(-2.5, 8), suit)
+        ..drawLine(at.translate(0, 3), at.translate(2.5, 8), suit);
     }
   }
 
@@ -340,10 +316,30 @@ class TlPainter extends CustomPainter {
             ..drawLine(at.translate(0, -4), at.translate(cos(angle) * 18, -4 + sin(angle) * 18), Paint()..color = const Color(0xFF3B3F45)..strokeWidth = 5)
             ..drawArc(Rect.fromCircle(center: at.translate(0, 8), radius: 14), pi, pi, true, Paint()..color = const Color(0xFF6B7480))
             ..drawCircle(at.translate(0, 1), 3.5, eye);
-        case TlFoeKind.drone:
-          if (f.warn > 0) {
-            canvas.drawLine(at, Offset(game.x, game.y), Paint()..color = const Color(0x66FF3B30)..strokeWidth = 2);
+        case TlFoeKind.ghost:
+          final a = 0.35 + 0.3 * sin(scene.clock * 7).abs();
+          final body = Paint()..color = Color.fromRGBO(225, 240, 255, a);
+          canvas
+            ..drawOval(Rect.fromCenter(center: at, width: 28, height: 22), body)
+            ..drawRect(Rect.fromLTWH(at.dx - (f.dir > 0 ? 26 : -14), at.dy - 3, 12, 5), body)
+            ..drawRect(Rect.fromCenter(center: at.translate(0, -15), width: 22 + 14 * cos(scene.clock * 50).abs(), height: 3), body)
+            ..drawCircle(at.translate(f.dir * 5, -2), 4, eye);
+        case TlFoeKind.tank:
+          canvas
+            ..drawLine(at.translate(0, -4), at.translate(f.dir * 12, -14), Paint()..color = const Color(0xFF2F3B26)..strokeWidth = 5)
+            ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: at.translate(0, 1), width: 28, height: 10), const Radius.circular(3)), Paint()..color = const Color(0xFF5C7440))
+            ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: at.translate(0, 7), width: 32, height: 6), const Radius.circular(3)), Paint()..color = const Color(0xFF26261F))
+            ..drawCircle(at.translate(0, -2), 3.5, eye);
+        case TlFoeKind.mine:
+          final bob = at.translate(0, sin(scene.clock * 2 + f.x) * 2);
+          final spike = Paint()..color = const Color(0xFF2B2F36)..strokeWidth = 2.5;
+          for (var i = 0; i < 8; i++) {
+            canvas.drawLine(bob, bob.translate(cos(i * pi / 4) * 12, sin(i * pi / 4) * 12), spike);
           }
+          canvas
+            ..drawCircle(bob, 7, Paint()..color = const Color(0xFF4A515C))
+            ..drawCircle(bob, 2.5, eye);
+        case TlFoeKind.drone:
           canvas
             ..drawCircle(at, f.radius, Paint()..color = const Color(0xFF5B4A78))
             ..drawCircle(at, 5, eye)
@@ -358,6 +354,24 @@ class TlPainter extends CustomPainter {
             ..drawCircle(at.translate(-2, -1), 1.2, eye)
             ..drawCircle(at.translate(2, -1), 1.2, eye);
       }
+    }
+  }
+
+  /// Power-Up-Kapseln mit ihrem Zeichen.
+  void _powers(Canvas canvas) {
+    for (final p in game.powers) {
+      final at = Offset(p.x, p.y + sin(scene.clock * 4) * 3);
+      final color = const [Color(0xFF39D6E8), Color(0xFF9B7CFF), Color(0xFF8CFF6A), Color(0xFFFF6A8A)][p.kind.index];
+      canvas
+        ..drawCircle(at, 20, _glow(at, 20, color.withValues(alpha: 0.7)))
+        ..drawCircle(at, 9, Paint()..color = color);
+      final text = TextPainter(
+        text: TextSpan(text: const ['S', 'O', 'T', '+'][p.kind.index], style: const TextStyle(color: Color(0xFF101820), fontSize: 12, fontWeight: FontWeight.w900)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      text
+        ..paint(canvas, at - Offset(text.width / 2, text.height / 2))
+        ..dispose();
     }
   }
 
@@ -400,31 +414,6 @@ class TlPainter extends CustomPainter {
       ..restore();
   }
 
-  void _cores(Canvas canvas) {
-    // Rahmen um das, was die Winde jetzt greifen würde.
-    if (game.carried == null && game.phase == TlPhase.flying) {
-      if (game.inReach case final load?) {
-        canvas.drawCircle(Offset(load.x, load.y), 15 + sin(scene.clock * 6) * 2, Paint()..color = const Color(0xFFFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.5);
-      }
-    }
-    if (game.carried case final c?) {
-      canvas.drawLine(Offset(game.x, game.y + 8), Offset(c.x, c.y), Paint()..color = const Color(0xFFD8CFC0)..strokeWidth = 1.6);
-    }
-    for (final c in game.cores) {
-      if (c.delivered) continue;
-      final at = Offset(c.x, c.y);
-      final pulse = 1 + sin(scene.clock * 3 + c.home.x) * 0.08;
-      canvas
-        ..drawCircle(at, 26 * pulse, _glow(at, 26 * pulse, const Color(0xAAFF8A2A)))
-        ..drawCircle(at, TlConfig.coreRadius, Paint()..color = Color.lerp(const Color(0xFF8A3B22), const Color(0xFFFF9A3C), c.health)!)
-        ..drawCircle(at.translate(-2.5, -2.5), 3.5, Paint()..color = const Color(0xFFFFF0B0));
-      // Risse zeigen, wie angeschlagen er ist.
-      final crack = Paint()..color = const Color(0xFF3A1A10)..strokeWidth = 1.2;
-      if (c.health < 0.7) canvas.drawLine(at.translate(-6, 1), at.translate(1, -2), crack);
-      if (c.health < 0.4) canvas.drawLine(at.translate(0, -1), at.translate(4, 7), crack);
-    }
-  }
-
   /// Die Motte: rundlicher Rumpf, zwei kippende Rotoren, Scheinwerfer.
   void _moth(Canvas canvas) {
     canvas
@@ -454,81 +443,6 @@ class TlPainter extends CustomPainter {
       ..drawLine(const Offset(-7, 12), const Offset(-10, 16), arm)
       ..drawLine(const Offset(7, 12), const Offset(10, 16), arm)
       ..restore();
-    final lamp = Offset(game.x + cos(game.aim) * 13, game.y + 4 + sin(game.aim) * 9);
-    canvas.drawCircle(lamp, 3, Paint()..color = game.bright ? const Color(0xFFFFFBE0) : const Color(0xFF9A957A));
-  }
-
-  /// Dunkelheit mit ausgestanzten Lichtern.
-  void _darkness(Canvas canvas, Size view, double ox, double oy) {
-    final all = Offset.zero & view;
-    canvas.saveLayer(all, Paint());
-    canvas.drawRect(all, Paint()..color = const Color(0xEB03070C));
-    void hole(double x, double y, double r, [double strength = 1]) {
-      final at = Offset(x - ox, y - oy);
-      if (at.dx < -r || at.dy < -r || at.dx > view.width + r || at.dy > view.height + r) return;
-      canvas.drawCircle(
-        at,
-        r,
-        Paint()
-          ..blendMode = BlendMode.dstOut
-          ..shader = RadialGradient(colors: [Colors.black.withValues(alpha: strength), Colors.black.withValues(alpha: strength * 0.75), Colors.black.withValues(alpha: 0)], stops: const [0, 0.55, 1]).createShader(Rect.fromCircle(center: at, radius: r)),
-      );
-    }
-
-    final level = game.level;
-    hole(level.start.x, level.start.y, 130, 0.85);
-    for (var i = 0; i < level.towers.length; i++) {
-      final t = level.towers[i];
-      game.lit.contains(i) ? hole(t.x, t.y - 16, 330) : hole(t.x, t.y - 16, 46, 0.5);
-    }
-    for (final q in level.springs) {
-      hole(q.x, q.y, 90, 0.6);
-    }
-    for (final s in level.secrets) {
-      if (!game.secretFound) hole(s.x, s.y, 40, 0.5);
-    }
-    for (final c in game.cores) {
-      if (!c.delivered) hole(c.x, c.y, 70, 0.8);
-    }
-    if (game.phase != TlPhase.crashed) {
-      hole(game.x, game.y, game.bright ? 95 : 60, 0.85);
-      final at = Offset(game.x - ox, game.y - oy);
-      final long = game.bright ? 290.0 : 150.0;
-      final half = game.bright ? 0.48 : 0.34;
-      for (final (spread, strength) in [(half * 1.35, 0.45), (half, 0.9)]) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(at.dx, at.dy)
-            ..arcTo(Rect.fromCircle(center: at, radius: long), game.aim - spread, spread * 2, false)
-            ..close(),
-          Paint()
-            ..blendMode = BlendMode.dstOut
-            ..shader = RadialGradient(colors: [Colors.black.withValues(alpha: strength), Colors.black.withValues(alpha: strength * 0.8), Colors.black.withValues(alpha: 0)], stops: const [0, 0.6, 1]).createShader(Rect.fromCircle(center: at, radius: long)),
-        );
-      }
-    }
-    canvas.restore();
-    // Warmer Schimmer um entzündete Türme.
-    for (final i in game.lit) {
-      final at = Offset(level.towers[i].x - ox, level.towers[i].y - 16 - oy);
-      canvas.drawCircle(at, 200, _glow(at, 200, const Color(0x22FFB347))..blendMode = BlendMode.plus);
-    }
-  }
-
-  /// Staub, der nur im Lichtkegel zu sehen ist.
-  void _dust(Canvas canvas, Size view, double ox, double oy) {
-    final paint = Paint();
-    final long = game.bright ? 270.0 : 140.0;
-    for (var i = 0; i < 90; i++) {
-      final x = (i * 137.0 + sin(scene.clock * 0.4 + i) * 20 - ox * 0.9) % view.width;
-      final y = (i * 71.0 + scene.clock * (4 + i % 5) - oy * 0.9) % view.height;
-      final dx = x - (game.x - ox), dy = y - (game.y - oy);
-      final d = sqrt(dx * dx + dy * dy);
-      var diff = (atan2(dy, dx) - game.aim) % (2 * pi);
-      if (diff > pi) diff = 2 * pi - diff;
-      if (d > long || diff > 0.45) continue;
-      canvas.drawCircle(Offset(x, y), 0.8 + i % 3 * 0.4, paint..color = Color.fromRGBO(255, 244, 210, 0.5 * (1 - d / long)));
-    }
   }
 
   void _map(Canvas canvas, Size size) {
@@ -539,14 +453,14 @@ class TlPainter extends CustomPainter {
     final air = Paint()..color = const Color(0xFF4F8A7A);
     for (final i in scene.seen) {
       final x = i % level.cols, y = i ~/ level.cols;
-      if (!level.solidTile(x, y)) canvas.drawRect(Rect.fromLTWH(origin.dx + x * cell, origin.dy + y * cell, cell + 0.5, cell + 0.5), air);
+      if (!level.rockTile(x, y)) canvas.drawRect(Rect.fromLTWH(origin.dx + x * cell, origin.dy + y * cell, cell + 0.5, cell + 0.5), air);
     }
     void dot(double x, double y, Color c, double r) => canvas.drawCircle(origin + Offset(x / TlConfig.tile * cell, y / TlConfig.tile * cell), r, Paint()..color = c);
-    for (var i = 0; i < level.towers.length; i++) {
-      dot(level.towers[i].x, level.towers[i].y, game.lit.contains(i) ? const Color(0xFFFFD36B) : const Color(0xFF8A7F72), cell * 0.9);
+    for (final p in level.pads) {
+      dot(p.x, p.y, const Color(0xFFE5E9EE), cell * 0.8);
     }
     for (final p in game.people) {
-      if (p.where == TlWhere.waiting) dot(p.x, p.y, const Color(0xFFFF5A4A), cell * 0.8);
+      if (p.waiting) dot(p.at.x, p.at.y, const Color(0xFFFF5A4A), cell * 0.8);
     }
     if (level.plant case final plant? when !game.plantDestroyed) dot(plant.x, plant.y, const Color(0xFFE0A030), cell * 1.2);
     dot(level.start.x, level.start.y, const Color(0xFF7FE0FF), cell);
