@@ -2931,6 +2931,11 @@ Alle drei Abläufe holen die Pakete mit `scripts/pub_locked.sh` genau nach `fede
 
 Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt Feder Android, ob wirklich eine Tastatur zu sehen ist; wenn nicht, rechnet Feder den Rand unten nach wenigen Sekunden nicht mehr ein. Nicht bewiesen ist, dass dieser Rand die Ursache ist: Die Zeilen „ViewportGuard“ im Protokoll (Einstellungen → Protokoll) zeigen es beim nächsten Mal.
 
+## 2.18.3
+
+- Einstellungen → Startbildschirm → „Schwebende Fenster“: je Fenster ein Schalter für seinen Knopf (Dock und schwebend).
+  Ein abgeschaltetes Fenster wird geschlossen, sein Platz im Dock steht für Apps zur Verfügung.
+
 ## 2.18.2
 
 - Halber Bildschirm: Rand unten ohne sichtbare Tastatur wird nicht mehr eingerechnet.

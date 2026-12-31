@@ -2,6 +2,7 @@ import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/pages/mail/share_or_mail.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/components/launcher/quick_app.dart';
+import 'package:saber/components/settings/dock_windows_tile.dart';
 import 'package:saber/components/settings/quick_app_tile.dart';
 import 'package:saber/components/settings/dragon_settings_tile.dart';
 import 'dart:async';
@@ -503,6 +504,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.vertical_align_bottom,
                   pref: stows.dockPhoneWindows,
                 ),
+                const DockWindowsTile(),
                 const FederPaletteTile(),
                 const StepsTile(),
                 const LauncherTile(),

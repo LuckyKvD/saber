@@ -105,6 +105,8 @@ class Stows {
   /// Handy: Fenster-Knöpfe ins Dock statt frei schwebend.
   final dockPhoneWindows = PlainStow('dockPhoneWindows', false, volatile: !_isOnMainIsolate);
   final dockWindowOrder = PlainStow('dockWindowOrder', '', volatile: !_isOnMainIsolate);
+  /// Abgeschaltete Fenster-Knöpfe: Namen durch Komma getrennt (neue Fenster sind damit zunächst an).
+  final dockWindowsOff = PlainStow('dockWindowsOff', '', volatile: !_isOnMainIsolate);
 
   /// Gewählte Farbmischung (gilt ohne eigene Akzentfarbe).
   final federPalette = PlainStow('federPalette', 'nacht', volatile: !_isOnMainIsolate);

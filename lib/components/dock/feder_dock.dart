@@ -135,10 +135,24 @@ abstract class FederDock {
   /// Zweite Reihe mit den Fenster-Knöpfen: auf großen Geräten fest, auf dem Handy nach Wahl und per Plus.
   static bool windowRow(Size screen) => largeScreen(screen) || (stows.dockBubbles.value && stows.dockPhoneWindows.value);
 
+  /// Fenster, deren Knopf in den Einstellungen eingeschaltet ist.
+  static List<PipKind> get shownWindows {
+    final off = stows.dockWindowsOff.value.split(',').toSet();
+    return [for (final k in PipKind.values) if (!off.contains(k.name)) k];
+  }
+
+  /// Schaltet den Knopf eines Fensters ein oder aus; ein offenes Fenster wird beim Abschalten geschlossen.
+  static void setWindowShown(PipKind k, bool on) {
+    final off = stows.dockWindowsOff.value.split(',').toSet()..remove('');
+    on ? off.remove(k.name) : off.add(k.name);
+    if (!on && FederPip.isOpen(k)) FederPip.close(k);
+    stows.dockWindowsOff.value = off.join(',');
+  }
+
   /// Plätze für eigene Apps: unten neben den festen Knöpfen, auf großen Geräten auch oben neben den Fenstern.
   static ({int lower, int upper}) appSlots(Size screen) {
     final large = largeScreen(screen);
-    return (lower: DockApps.free(screen.width, cell, fixed: large ? 7 : 8), upper: large ? DockApps.free(screen.width, cell, fixed: PipKind.values.length) : 0);
+    return (lower: DockApps.free(screen.width, cell, fixed: large ? 7 : 8), upper: large ? DockApps.free(screen.width, cell, fixed: shownWindows.length) : 0);
   }
 
   /// Ob das Dock eigenen Platz unter der App bekommt.
@@ -367,19 +381,23 @@ abstract class FederDock {
     final maxY = (screen.height - button).clamp(1.0, double.infinity);
     final all = bubblePositions();
     var dx = delta.dx, dy = delta.dy;
-    for (final f in all.values) {
+    // Abgeschaltete Knöpfe bremsen das gemeinsame Verschieben nicht.
+    for (final f in [for (final k in shownWindows) all[k]!]) {
       dx = dx.clamp(-f.dx * maxX, (1 - f.dx) * maxX).toDouble();
       dy = dy.clamp(-f.dy * maxY, (1 - f.dy) * maxY).toDouble();
     }
     stows.dockBubblePos.value = jsonEncode({
-      for (final e in all.entries) e.key.name: [e.value.dx + dx / maxX, e.value.dy + dy / maxY],
+      for (final e in all.entries) e.key.name: [(e.value.dx + dx / maxX).clamp(0.0, 1.0), (e.value.dy + dy / maxY).clamp(0.0, 1.0)],
     });
   }
 
   /// Rastet alle Knöpfe in das Gitter ein ([first] zuerst, damit er seine Wunschzelle bekommt).
   static void snapBubbles(Size screen, {PipKind? first}) {
-    final snapped = BubbleGrid(screen, button).snap<PipKind>(bubblePositions(), first: first);
-    stows.dockBubblePos.value = jsonEncode({for (final e in snapped.entries) e.key.name: [e.value.dx, e.value.dy]});
+    final all = bubblePositions();
+    final shown = shownWindows;
+    final snapped = BubbleGrid(screen, button).snap<PipKind>({for (final k in shown) k: all[k]!}, first: first);
+    all.addAll(snapped);
+    stows.dockBubblePos.value = jsonEncode({for (final e in all.entries) e.key.name: [e.value.dx, e.value.dy]});
   }
 
   static void setBubblePosition(PipKind k, Offset frac) {
@@ -408,6 +426,7 @@ Listenable _dockState() => Listenable.merge([
   stows.dockApps,
   stows.dockPhoneWindows,
   stows.dockWindowOrder,
+  stows.dockWindowsOff,
   LauncherApi.apps,
   LauncherApi.iconRev,
   stows.dragon,
@@ -522,7 +541,7 @@ class _DockHostState extends State<DockHost> {
         return Stack(
           children: [
             if (stows.dockBubbles.value && !FederDock.windowsInDock(screen) && !FederDock.suppressed)
-              for (final k in PipKind.values) _bubble(context, k, screen),
+              for (final k in FederDock.shownWindows) _bubble(context, k, screen),
             if (open)
               Positioned(left: 0, right: 0, bottom: bottom, child: DockBar(docked: false)),
             if (!reserved)
@@ -546,7 +565,7 @@ class _DockHostState extends State<DockHost> {
     return Stack(
       children: [
         if (stows.dockBubbles.value)
-          for (final k in PipKind.values) _bubble(context, k, screen),
+          for (final k in FederDock.shownWindows) _bubble(context, k, screen),
         AnimatedPositioned(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
@@ -877,7 +896,7 @@ class DockBar extends StatelessWidget {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
 
-    final byName = {for (final k in PipKind.values) k.name: k};
+    final byName = {for (final k in FederDock.shownWindows) k.name: k};
     final low = apps.length - upper;
     final buttons = <String, Widget>{
       if (windows)
@@ -890,7 +909,7 @@ class DockBar extends StatelessWidget {
       'voice': _mic(context),
       'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
       'figures': _figures(context),
-      if (plus) 'plus': _plus(context),
+      if (plus && byName.isNotEmpty) 'plus': _plus(context),
       for (final a in apps.take(low)) 'app:${a.key}': _app(context, a),
     };
     final still = <String, VoidCallback>{

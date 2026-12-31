@@ -61,6 +61,7 @@ void main() {
     stows.dockApps.value = '';
     stows.dockPhoneWindows.value = false;
     stows.dockWindowOrder.value = '';
+    stows.dockWindowsOff.value = '';
     LauncherApi.apps.value = const [];
     stows.dockBottom.value = false;
     stows.dragon.value = true;
@@ -88,6 +89,26 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-figures')));
     await tester.pump();
     expect(stows.dragon.value, isTrue);
+  });
+
+  testWidgets('Einzeln abgeschaltete Fenster verlieren ihren Knopf und werden geschlossen', (tester) async {
+    await pumpApp(tester);
+    stows.dockBubbles.value = true;
+    await tester.pump();
+    FederPip.open(PipKind.weather);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    FederDock.setWindowShown(PipKind.weather, false);
+    await tester.pump();
+    expect(FederPip.isOpen(PipKind.weather), isFalse);
+    expect(find.byKey(const Key('dock-bubble-weather')), findsNothing);
+    expect(find.byKey(const Key('dock-bubble-mail')), findsOneWidget);
+    expect(FederDock.shownWindows.length, PipKind.values.length - 1);
+
+    FederDock.setWindowShown(PipKind.weather, true);
+    await tester.pump();
+    expect(find.byKey(const Key('dock-bubble-weather')), findsOneWidget);
+    expect(stows.dockWindowsOff.value, isEmpty);
   });
 
   testWidgets('Schwebende Taste „Schnellnotiz“ öffnet das Notiz-Fenster', (tester) async {
