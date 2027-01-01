@@ -227,7 +227,7 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('dock-handle'))).dx, lessThan(60));
   });
 
-  testWidgets('Großes Gerät: volle untere Reihe, weitere Apps stehen oben mit Zahl', (tester) async {
+  testWidgets('Großes Gerät: Feders Knöpfe oben, eigene Apps unten mit Zahl', (tester) async {
     screen(tester, const Size(600, 960));
     stows.dockBottom.value = true;
     addTearDown(() => LauncherApi.badges.value = const {});
@@ -242,7 +242,8 @@ void main() {
     for (final a in apps) {
       expect(find.byKey(Key('dock-app-${a.key}')), findsOneWidget);
     }
-    expect(tester.getCenter(find.byKey(Key('dock-app-${apps.last.key}'))).dy, moreOrLessEquals(upper));
+    expect(tester.getCenter(find.byKey(Key('dock-app-${apps.last.key}'))).dy, greaterThan(upper));
+    expect(tester.getCenter(find.byKey(const Key('dock-camera'))).dy, moreOrLessEquals(upper));
     // Am App-Symbol und als Summe am Favoriten-Knopf.
     expect(find.text('3'), findsNWidgets(2));
   });
@@ -251,7 +252,7 @@ void main() {
     screen(tester, const Size(412, 900));
     stows.dockBottom.value = true;
     await pumpApp(tester, const Size(412, 900));
-    final apps = [for (var i = 0; i < 6; i++) LauncherApp(package: 'a.b$i', cls: 'Main', label: 'App $i', profile: 0, work: false)];
+    final apps = [for (var i = 0; i < 12; i++) LauncherApp(package: 'a.b$i', cls: 'Main', label: 'App $i', profile: 0, work: false)];
     LauncherApi.apps.value = apps;
     stows.dockApps.value = jsonEncode([for (final a in apps) a.key]);
     await tester.tap(find.byKey(const Key('dock-handle')));
@@ -261,14 +262,15 @@ void main() {
     await tester.fling(find.byKey(const Key('dock-pages')), const Offset(-200, 0), 1000);
     await tester.pumpAndSettle();
     expect(last, findsOneWidget);
-    expect(find.byKey(const Key('dock-camera')), findsNothing);
+    // Die Reihe mit Feders Knöpfen bleibt beim Wischen stehen.
+    expect(find.byKey(const Key('dock-camera')), findsOneWidget);
     await tester.fling(find.byKey(const Key('dock-pages')), const Offset(200, 0), 1000);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('dock-camera')), findsOneWidget);
+    expect(last, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Dock unten: auch Nadel und Fenster-Knöpfe lassen sich zwischen den Reihen ziehen', (tester) async {
+  testWidgets('Dock unten: Nadel und Fenster-Knöpfe lassen sich umordnen', (tester) async {
     screen(tester, const Size(600, 960));
     stows.dockBottom.value = true;
     addTearDown(() => stows.dockOrder.value = '');
@@ -276,7 +278,7 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
     final top = tester.getCenter(find.byKey(const Key('dock-window-mail'))).dy;
-    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, greaterThan(top));
+    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, moreOrLessEquals(top));
     final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-pin'))));
     await tester.pump(const Duration(milliseconds: 700));
     await g.moveTo(tester.getCenter(find.byKey(const Key('dock-window-mail'))));
@@ -335,21 +337,22 @@ void main() {
     stows.dockBubbles.value = true;
     await pumpApp(tester, const Size(500, 900));
     const a = LauncherApp(package: 'a.b', cls: 'Main', label: 'Beispiel', profile: 0, work: false);
-    LauncherApi.apps.value = [a];
-    stows.dockApps.value = jsonEncode([a.key]);
+    const b = LauncherApp(package: 'a.c', cls: 'Main', label: 'Zweite', profile: 0, work: false);
+    LauncherApi.apps.value = [a, b];
+    stows.dockApps.value = jsonEncode([a.key, b.key]);
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dock-window-mail')), findsOneWidget);
     expect(find.byKey(const Key('dock-bubble-mail')), findsNothing);
     final g = await tester.startGesture(tester.getCenter(find.byKey(Key('dock-app-${a.key}'))));
     await tester.pump(const Duration(milliseconds: 700));
-    await g.moveTo(tester.getCenter(find.byKey(const Key('dock-camera'))));
+    await g.moveTo(tester.getCenter(find.byKey(Key('dock-app-${b.key}'))));
     await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
     expect(
       tester.getCenter(find.byKey(Key('dock-app-${a.key}'))).dx,
-      lessThan(tester.getCenter(find.byKey(const Key('dock-plus'))).dx),
+      greaterThan(tester.getCenter(find.byKey(Key('dock-app-${b.key}'))).dx),
     );
     expect(stows.dockOrder.value, contains('app:'));
   });

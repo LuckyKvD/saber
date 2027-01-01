@@ -2989,3 +2989,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Beide Spiele haben dasselbe Menü; Pyrojet zusätzlich mit Abschnittwahl.
 - Mediathek: Senderauswahl auf dem Stand zum Jahreswechsel. „Spielfilm“ verlangt neben der Länge einen Hinweis auf einen Film.
 - Tagebuch: Der Monat erscheint sofort; Orte, Videos und Fotos werden nachgeladen. Ein Tag mit Eintrag wirkt nicht mehr leer.
+- Dock unten: oben Feders eigene Knöpfe (bei Platzmangel zur Seite wischbar), unten nur die eigenen Apps mit zweiter Seite.

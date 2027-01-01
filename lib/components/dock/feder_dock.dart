@@ -152,19 +152,13 @@ abstract class FederDock {
     stows.dockWindowsOff.value = off.join(',');
   }
 
-  /// Plätze für eigene Apps: unten neben den festen Knöpfen, auf großen Geräten auch oben neben den Fenstern.
-  static ({int lower, int upper}) appSlots(Size screen) {
-    final large = largeScreen(screen);
-    return (lower: DockApps.free(screen.width, cell, fixed: large ? 7 : 8), upper: large ? DockApps.free(screen.width, cell, fixed: shownWindows.length) : 0);
-  }
-
   /// Ob das Dock eigenen Platz unter der App bekommt.
   static bool reserves(MediaQueryData media) => isInstalled && bottomDock && pinned && !suppressed && media.viewInsets.bottom == 0;
 
   /// Höhe des Docks ohne den Rand des Systems.
   static double barHeight(Size screen) {
     s = federButtonScale(screen);
-    return (windowRow(screen) ? 2 : 1) * cell + 8;
+    return 2 * cell + 8;
   }
 
   /// Die Startseite meldet sich an und ab (zählt, weil beim Seitenwechsel beide kurz zugleich da sind).
@@ -761,27 +755,23 @@ class DockBar extends StatelessWidget {
     FederDock.s = federButtonScale(media.size);
     if (side) return _sidePanel(context);
     final windows = FederDock.windowRow(media.size);
-    final slots = FederDock.appSlots(media.size);
-    final apps = DockApps.installed();
-    final lower = apps.take(slots.lower).toList();
-    final upper = apps.skip(lower.length).take(windows ? slots.upper : 0).toList();
-    final total = slots.lower + (windows ? slots.upper : 0);
+    // Oben stehen Feders eigene Knöpfe, unten nur die eigenen Apps (zwei Seiten zum Wischen).
     final perRow = DockApps.free(media.size.width, FederDock.cell, fixed: 0);
-    // Zweite Seite für weitere Apps, sobald die erste voll ist: eine ganze Reihe mehr, ohne enger zu werden.
-    final max = total + perRow;
-    final paged = apps.length >= total && perRow > 0;
-    final more = paged ? apps.skip(total).take(perRow).toList() : const <LauncherApp>[];
+    final apps = DockApps.installed();
+    final first = apps.take(perRow).toList();
+    final max = 2 * perRow;
+    final paged = perRow > 0 && apps.length >= perRow;
+    final more = paged ? apps.skip(perRow).take(perRow).toList() : const <LauncherApp>[];
     final second = paged && FederDock.page.value == 1;
-    final add = apps.length < total ? _addApp(context, max) : null;
-    final addBelow = lower.length < slots.lower;
+    final add = apps.length < max ? _addApp(context, max) : null;
+    final addBelow = first.length < perRow;
     // Große Geräte haben die Fenster-Knöpfe fest im Dock, das Plus/X entfällt dort.
     final arranged = _arrange(
       context,
-      apps: [...lower, ...upper],
-      upper: upper.length,
+      apps: first,
       windows: windows,
       plus: !FederDock.largeScreen(media.size),
-      perRow: perRow,
+      split: true,
     );
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
@@ -798,7 +788,18 @@ class DockBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (windows) row([...arranged.top, if (add != null && !addBelow) add]),
+          // Passen nicht alle Knöpfe nebeneinander, wird diese Reihe zur Seite gewischt.
+          if (arranged.top.length <= perRow)
+            row(arranged.top)
+          else
+            SizedBox(
+              height: FederDock.cell,
+              child: SingleChildScrollView(
+                key: const Key('dock-feder'),
+                scrollDirection: Axis.horizontal,
+                child: Row(children: arranged.top),
+              ),
+            ),
           if (paged)
             _pages(
               context,
@@ -958,20 +959,17 @@ class DockBar extends StatelessWidget {
     );
   }
 
-  /// Alle Symbole des Docks in einer gemeinsamen Reihenfolge: lang drücken und ziehen ordnet sie um,
-  /// auch zwischen oberer und unterer Reihe. [apps] sind die eigenen Apps (nur beim Dock unten),
-  /// [upper] davon stehen ohne eigene Umordnung bei den Fenster-Knöpfen. [perRow] Plätze hat die untere Reihe.
-  ({List<Widget> top, List<Widget> bottom}) _arrange(BuildContext context, {List<LauncherApp> apps = const [], int upper = 0, bool windows = false, required bool plus, int perRow = 99}) {
+  /// Alle Symbole des Docks in einer gemeinsamen Reihenfolge: lang drücken und ziehen ordnet sie um.
+  /// Beim Dock unten ([split]) stehen Feders Knöpfe oben und die eigenen [apps] darunter.
+  ({List<Widget> top, List<Widget> bottom}) _arrange(BuildContext context, {List<LauncherApp> apps = const [], bool windows = false, required bool plus, bool split = false}) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
 
     final byName = {for (final k in FederDock.shownWindows) k.name: k};
-    final low = apps.length - upper;
     final buttons = <String, Widget>{
       if (windows)
         for (final n in applyOrder(byName.keys.toList(), stows.dockWindowOrder.value)) 'win:$n': _window(context, byName[n]!),
-      for (final a in apps.skip(low)) 'app:${a.key}': _app(context, a),
       'pin': _pin(context),
       'dnd': _dnd(context),
       'apps': _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), badge: true),
@@ -980,7 +978,7 @@ class DockBar extends StatelessWidget {
       'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
       'figures': _figures(context),
       if (plus && byName.isNotEmpty) 'plus': _plus(context),
-      for (final a in apps.take(low)) 'app:${a.key}': _app(context, a),
+      for (final a in apps) 'app:${a.key}': _app(context, a),
     };
     final still = <String, VoidCallback>{
       for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a)),
@@ -1022,12 +1020,11 @@ class DockBar extends StatelessWidget {
           ),
         ),
     ];
-    if (!windows) return (top: const [], bottom: slots);
-    // Unten steht alles, was nicht in die obere Reihe gehört; oben bleiben mindestens so viele wie Fenster.
-    final fixed = buttons.length - apps.length - byName.length;
-    final below = math.min(slots.length - byName.length, math.max(perRow, fixed));
-    final cut = slots.length - below;
-    return (top: slots.sublist(0, cut), bottom: slots.sublist(cut));
+    if (!split) return (top: const [], bottom: slots);
+    return (
+      top: [for (final (i, k) in order.indexed) if (!k.startsWith('app:')) slots[i]],
+      bottom: [for (final (i, k) in order.indexed) if (k.startsWith('app:')) slots[i]],
+    );
   }
 
   Widget _pin(BuildContext context) {
