@@ -126,3 +126,55 @@ class _PadMenuState extends State<PadMenu> {
     );
   }
 }
+
+/// Das gemeinsame Hauptmenü der Spiele: Überschrift, Text, Knöpfe untereinander; der gewählte ist gefüllt.
+class GameMenuCard extends StatelessWidget {
+  const GameMenuCard({super.key, required this.title, this.texts = const [], required this.entries, required this.selected, required this.prefix, this.chosen});
+
+  final String title, prefix;
+  final List<Widget> texts;
+  final List<(String, String, VoidCallback)> entries;
+  final int selected;
+
+  /// Markiert den gewählten Knopf, damit er ins Bild gerollt werden kann.
+  final GlobalKey? chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = entries.isEmpty ? 0 : selected.clamp(0, entries.length - 1);
+    return Center(
+      child: Card(
+        color: const Color(0xEE101C24),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 22, fontWeight: FontWeight.w800)),
+                ...texts,
+                const SizedBox(height: 8),
+                for (final (i, e) in entries.indexed)
+                  Padding(
+                    key: i == at ? chosen : null,
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      width: 250,
+                      child: i == at
+                          ? FilledButton(key: Key('$prefix-${e.$1}'), onPressed: e.$3, child: Text(e.$2, textAlign: TextAlign.center))
+                          : OutlinedButton(
+                              key: Key('$prefix-${e.$1}'),
+                              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                              onPressed: e.$3,
+                              child: Text(e.$2, textAlign: TextAlign.center),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

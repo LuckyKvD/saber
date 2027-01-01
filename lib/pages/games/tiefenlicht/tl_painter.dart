@@ -344,7 +344,21 @@ class TlPainter extends CustomPainter {
         ..drawRect(Rect.fromLTWH(at.dx + 26, at.dy - 22, 12, 21), Paint()..color = const Color(0xFFD14545))
         ..drawRect(Rect.fromLTWH(at.dx + 28, at.dy - 19, 8, 6), Paint()..color = used ? const Color(0xFF8CFF9A) : const Color(0xFFFFFFFF));
     }
-    if (level.plant case final plant?) level.boss ? _bossBody(canvas, Offset(plant.x, plant.y)) : _plant(canvas, Offset(plant.x, plant.y));
+    if (level.plant case final plant?) {
+      if (level.boss) {
+        _bossBody(canvas, Offset(plant.x, plant.y));
+      } else if (game.plantDestroyed) {
+        _plant(canvas, Offset(plant.x, plant.y));
+      } else {
+        // Wächter: der Endgegner in kleiner Ausführung.
+        final k = game.plantSize / TlConfig.bossRadius;
+        canvas.save();
+        canvas.translate(plant.x, plant.y);
+        canvas.scale(k);
+        _bossBody(canvas, Offset.zero);
+        canvas.restore();
+      }
+    }
   }
 
   /// Die Bohranlage: Gestell mit drehendem Rad; der Schild verschwindet, wenn niemand mehr wartet.

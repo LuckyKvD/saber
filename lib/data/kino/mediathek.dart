@@ -88,7 +88,10 @@ abstract class MediathekApi {
   static const pageSize = 30;
 
   /// Sender, die in der Suche zur Auswahl stehen (Schreibweise wie in der Liste).
-  static const channels = ['ARD', 'ZDF', 'ARTE.DE', '3Sat', 'KiKA', 'BR', 'HR', 'MDR', 'NDR', 'RBB', 'SR', 'SWR', 'WDR', 'phoenix', 'ZDFneo', 'ONE', 'tagesschau24'];
+  static const channels = ['ARD', 'ZDF', 'ARTE.DE', '3Sat', 'KiKA', 'BR', 'HR', 'MDR', 'NDR', 'RBB', 'SR', 'SWR', 'WDR', 'phoenix', 'ZDFneo', 'DW'];
+
+  /// Anzeigename: die Suche führt den Sender noch unter dem alten Namen.
+  static String channelLabel(String c) => c == 'ZDFneo' ? 'neo' : c;
 
   /// Der JSON-Rumpf der Anfrage. Mehrere Bedingungen gelten zusammen (UND), mehrere Felder einer Bedingung alternativ (ODER).
   static String body({String text = '', String? channel, int minMinutes = 0, int offset = 0, int size = pageSize}) => jsonEncode({

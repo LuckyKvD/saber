@@ -66,6 +66,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
 
   final _input = TlInput();
   final _keys = <LogicalKeyboardKey>{};
+
+  /// Gedrückte Controller-Knöpfe, wie Android sie meldet (Tastencodes).
+  final _pad = <int>{};
+  String _lastButton = 'noch keiner';
   final _focus = FocusNode();
   var _axes = List<double>.filled(8, 0);
 
@@ -119,8 +123,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (g == null || !_started) return TlMusic.menu;
     if (g.phase == TlPhase.won) return TlMusic.victory;
     final at = g.level.plant;
-    if (g.level.boss && at != null && (g.x - at.x).abs() < TlConfig.bossRange && (g.y - at.y).abs() < TlConfig.bossRange) _bossMet = true;
-    return g.level.boss && _bossMet ? TlMusic.boss : TlMusic.level(_stage);
+    if (at != null && !g.plantDestroyed && (g.x - at.x).abs() < TlConfig.bossRange && (g.y - at.y).abs() < TlConfig.bossRange) _bossMet = true;
+    return _bossMet ? TlMusic.boss : TlMusic.level(_stage);
   }
 
   Future<void> _begin(int stage, {int carried = 0, int round = 0, int? diff, bool fresh = false}) async {
@@ -301,7 +305,19 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
   void _restart() => unawaited(_begin(_stage, carried: _carried, round: _round));
 
   Future<Object?> _onAxes(MethodCall call) async {
-    if (call.method != 'axes' || !mounted) return null;
+    if (!mounted) return null;
+    if (call.method == 'button') {
+      final [code as int, down as bool] = call.arguments as List;
+      if (down) {
+        _pad.add(code);
+        _lastButton = 'Code $code';
+        _padUsed = true;
+      } else {
+        _pad.remove(code);
+      }
+      return null;
+    }
+    if (call.method != 'axes') return null;
     final old = _axes;
     _axes = [for (final v in call.arguments as List) (v as num).toDouble()];
     if (_axes.any((v) => v.abs() > 0.4)) _padUsed = true;
@@ -450,6 +466,10 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     return handled;
   }
 
+  /// A und Bestätigen schießen, B und X werfen Bomben (Android-Tastencodes).
+  static const _padFire = {96, 23, 66, 188};
+  static const _padBomb = {97, 99, 189};
+
   void _readInput() {
     bool held(LogicalKeyboardKey k) => _keys.contains(k);
     final dead = stows.tlDeadZone.value;
@@ -466,8 +486,8 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     y += _axes[7] + (held(LogicalKeyboardKey.arrowDown) ? 1 : 0) - (held(LogicalKeyboardKey.arrowUp) ? 1 : 0) + _touch.dy;
     _input
       // Manche Geräte melden A als Bestätigen-Taste; außerdem zählt, was das System als gedrückt führt.
-      ..fire = _touchFire || const [LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.keyF, LogicalKeyboardKey.space, LogicalKeyboardKey.enter, LogicalKeyboardKey.select, LogicalKeyboardKey.numpadEnter].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
-      ..bomb = _touchBomb || const [LogicalKeyboardKey.gameButtonB, LogicalKeyboardKey.gameButtonX, LogicalKeyboardKey.keyG].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
+      ..fire = _touchFire || _pad.any(_padFire.contains) || const [LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.keyF, LogicalKeyboardKey.space, LogicalKeyboardKey.enter, LogicalKeyboardKey.select, LogicalKeyboardKey.numpadEnter].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
+      ..bomb = _touchBomb || _pad.any(_padBomb.contains) || const [LogicalKeyboardKey.gameButtonB, LogicalKeyboardKey.gameButtonX, LogicalKeyboardKey.keyG].any((k) => held(k) || HardwareKeyboard.instance.logicalKeysPressed.contains(k))
       ..x = x.clamp(-1, 1)
       ..y = y.clamp(-1, 1);
   }
@@ -537,12 +557,14 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     if (_sheetOpen) return;
     _sheetOpen = true;
     _keys.clear();
+    _pad.clear();
     // Im Blatt steuert Android Steuerkreuz und Stick wieder selbst.
     unawaited(_send(_stick, 'capture', {'on': false}));
     await showPadSheet(context, title, rows);
     _sheetOpen = false;
     if (!mounted) return;
     _keys.clear();
+    _pad.clear();
     unawaited(_send(_stick, 'capture', {'on': true}));
     _focus.requestFocus();
   }
@@ -591,6 +613,7 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
         unawaited(TlRumble.play('bomb'));
       }),
       toggle('tl-device-rumble', 'Ohne Controller das Gerät vibrieren lassen', stows.tlDeviceRumble.value, (v) => stows.tlDeviceRumble.value = v),
+      PadRow('tl-button', 'Zuletzt gedrückter Controller-Knopf: $_lastButton'),
       PadRow('tl-rumble-test', 'Rüttler testen', onSelect: () => unawaited(TlRumble.play('crash'))),
       toggle('tl-sound', 'Geräusche', stows.tlSound.value, (v) => stows.tlSound.value = v),
       toggle('tl-shake', 'Bildschirmwackeln', stows.tlShake.value, (v) => stows.tlShake.value = v),
@@ -919,35 +942,5 @@ class _TiefenlichtPageState extends State<TiefenlichtPage> with SingleTickerProv
     }
   }
 
-  Widget _menuCard(TlGame game) {
-    return Center(
-      child: Card(
-        color: const Color(0xEE101C24),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_heading, style: const TextStyle(color: Color(0xFFFFD36B), fontSize: 22, fontWeight: FontWeight.w800)),
-                ..._menuText(game),
-                const SizedBox(height: 8),
-                for (final (i, e) in _entries.indexed)
-                  Padding(
-                    key: i == _choice ? _chosen : null,
-                    padding: const EdgeInsets.only(top: 6),
-                    child: SizedBox(
-                      width: 250,
-                      child: i == _choice
-                          ? FilledButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2, textAlign: TextAlign.center))
-                          : OutlinedButton(key: Key('tl-${e.$1}'), onPressed: e.$3, child: Text(e.$2, textAlign: TextAlign.center)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _menuCard(TlGame game) => GameMenuCard(title: _heading, texts: _menuText(game), entries: _entries, selected: _choice, prefix: 'tl', chosen: _chosen);
 }

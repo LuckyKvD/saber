@@ -284,6 +284,10 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
+        // Feder: Controller-Knöpfe zusätzlich direkt melden, falls sie Flutter nicht erreichen.
+        if (padKeys && ev.repeatCount == 0 && (android.view.KeyEvent.isGamepadButton(ev.keyCode) || ev.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD))) {
+            stickChannel?.invokeMethod("button", listOf(ev.keyCode, ev.action == android.view.KeyEvent.ACTION_DOWN))
+        }
         val handled = super.dispatchKeyEvent(ev)
         return handled || padKeys && android.view.KeyEvent.isGamepadButton(ev.keyCode)
     }

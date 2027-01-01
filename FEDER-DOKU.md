@@ -2981,3 +2981,11 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Dock unten: Ist die erste Seite voll, zeigt Wischen nach links eine zweite Reihe für weitere Apps (auf allen Geräten, zwei Punkte zeigen die Seite).
 - Wetter-Widget (eine Zeile): keine Lücke mehr neben „heute“, je nach Breite drei bis sieben Vorhersagetage.
 - Tiefenlicht: eigene Musik. Dateien mit „Titel 1“ bis „Titel 11“ im Namen auswählen (1 Startmenü, 2–9 Level, 10 Endgegner, 11 Sieg); Überblendung 0–5 s, Stille am Rand wird übersprungen. Die Titel liegen verschlüsselt in `_Musik` und werden abgeglichen. Keine Musik in App oder Quelltext.
+
+## 2.22.0
+
+- Tiefenlicht: Schießen und Bomben zusätzlich auf direktem Weg vom Controller (ohne Umweg über die Tastaturbehandlung). In den Einstellungen steht der zuletzt gedrückte Knopf.
+- Endgegner am Ende jedes Abschnitts (Pyrojet) und jedes Levels (Tiefenlicht: Wächter an jeder Anlage). Pyrojet: Engstelle in der letzten Stadt beseitigt, Siegesfeuerwerk.
+- Beide Spiele haben dasselbe Menü; Pyrojet zusätzlich mit Abschnittwahl.
+- Mediathek: Senderauswahl auf dem Stand zum Jahreswechsel. „Spielfilm“ verlangt neben der Länge einen Hinweis auf einen Film.
+- Tagebuch: Der Monat erscheint sofort; Orte, Videos und Fotos werden nachgeladen. Ein Tag mit Eintrag wirkt nicht mehr leer.

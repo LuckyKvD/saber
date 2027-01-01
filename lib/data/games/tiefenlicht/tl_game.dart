@@ -126,7 +126,7 @@ class TlGame {
   bool usedCannon = false, lostLife = false, lastDrop = false;
   int ghostKills = 0;
 
-  int get plantMax => level.boss ? difficulty.bossHits : TlConfig.plantHits;
+  int get plantMax => level.boss ? difficulty.bossHits : max(TlConfig.plantHits, difficulty.bossHits ~/ 2);
   double get plantSize => level.boss ? TlConfig.bossRadius : TlConfig.plantRadius;
 
   /// Tore kurz vor dem Schließen.
@@ -447,29 +447,30 @@ class TlGame {
 
   /// Der Endgegner spuckt in drei Stufen: einzeln, dreifach, fünffach mit Schwarm.
   void _boss(double dt) {
+    // Jede Anlage hat ihren Wächter; der im letzten Level ist der große Endgegner.
     final at = level.plant;
-    if (!level.boss || at == null || plantDestroyed) return;
+    if (at == null || plantDestroyed) return;
     final d = _dist(x, y, at.x, at.y);
     final stage = plantHp > plantMax * 2 / 3 ? 0 : (plantHp > plantMax / 3 ? 1 : 2);
-    if (stage == 2 && !_bossCalled) {
+    if (level.boss && stage == 2 && !_bossCalled) {
       _bossCalled = true;
       for (final dx in _hard ? const [-90.0, -45.0, 45.0, 90.0] : const [-60.0, 60.0]) {
         foes.add(TlFoe(TlFoeKind.bat, at.x + dx, at.y - 70)..awake = true);
       }
     }
-    final seen = d < TlConfig.bossRange && level.sees(at.x, at.y - TlConfig.bossRadius, x, y);
+    final seen = d < TlConfig.bossRange && level.sees(at.x, at.y - plantSize, x, y);
     if (bossWarn > 0) {
       bossWarn -= dt;
       if (bossWarn > 0) return;
       bossWarn = 0;
-      _bossWait = TlConfig.bossPause * _pause;
+      _bossWait = TlConfig.bossPause * _pause * (level.boss ? 1 : 1.4);
       if (!seen) return;
-      final angle = atan2(y - at.y + TlConfig.bossRadius, x - at.x);
-      final spread = stage + (_hard ? 1 : 0);
+      final angle = atan2(y - at.y + plantSize, x - at.x);
+      final spread = (level.boss ? stage : min(stage, 1)) + (_hard ? 1 : 0);
       final speed = TlConfig.enemyShotSpeed * (_hard ? 1.25 : 1);
       for (var i = -spread; i <= spread; i++) {
         final a = angle + i * 0.22;
-        enemyShots.add(TlShot(at.x, at.y - TlConfig.bossRadius, cos(a) * speed, sin(a) * speed, 3));
+        enemyShots.add(TlShot(at.x, at.y - plantSize, cos(a) * speed, sin(a) * speed, 3));
       }
       events.add('enemyshot');
       return;

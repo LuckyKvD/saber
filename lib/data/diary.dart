@@ -155,15 +155,21 @@ abstract class Diary {
   /// Umbenennen). Sie lassen sich im Editor per Titel wieder auf ein Datum
   /// setzen.
   static Future<List<String>> strayEntries() async {
-    final all = await FileManager.getAllFiles();
-    return all
-        .where(
-          (p) =>
-              isDiaryPath(p) &&
-              dayFromName(p.substring(p.lastIndexOf('/') + 1)) == null,
-        )
-        .toList()
-      ..sort();
+    // Nur den Tagebuchordner durchgehen: der ganze Bestand dauert bei vielen Dateien zu lange.
+    final result = <String>[];
+    final dirs = <String>[root];
+    while (dirs.isNotEmpty) {
+      final dir = dirs.removeLast();
+      final children = await FileManager.getChildrenOfDirectory(dir);
+      if (children == null) continue;
+      for (final f in children.files) {
+        if (dayFromName(baseName(f)) == null) result.add('$dir/$f');
+      }
+      for (final d in children.directories) {
+        dirs.add('$dir/$d');
+      }
+    }
+    return result..sort();
   }
 
   /// Alle Einträge (Pfad ohne Endung) des Monats, sortiert nach Name.

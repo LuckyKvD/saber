@@ -79,7 +79,7 @@ enum PyDifficulty {
 
 enum PyTargetKind { rocket, fuel, secret, base, turret, vent }
 
-enum PyEnemyKind { ufo, raider, hunter, fireball, meteor, mine, satellite }
+enum PyEnemyKind { ufo, raider, hunter, fireball, meteor, mine, satellite, boss }
 
 class PyTarget {
   PyTarget(this.kind, this.x, this.bonus);
@@ -151,6 +151,7 @@ class PyEnemy {
     PyEnemyKind.meteor => 36,
     PyEnemyKind.mine => 18,
     PyEnemyKind.satellite => 27,
+    PyEnemyKind.boss => 46,
   };
   double get height => switch (kind) {
     PyEnemyKind.ufo => 12,
@@ -170,6 +171,7 @@ class PyEnemy {
     PyEnemyKind.meteor => 200,
     PyEnemyKind.mine => 80,
     PyEnemyKind.satellite => 50,
+    PyEnemyKind.boss => 1500,
   };
 }
 
@@ -268,7 +270,7 @@ class PyGame {
   int get plannedPowerUps => _spawns.where((e) => e.kind == PyEnemyKind.satellite).length;
 
   /// Steckt der Gegner im Gelände? Dann ist er unsichtbar und wirkungslos (er fliegt „hinter“ dem Fels).
-  bool buried(PyEnemy e) => _solid(e.x + e.width / 2, e.y + e.height / 2);
+  bool buried(PyEnemy e) => e.kind != PyEnemyKind.boss && _solid(e.x + e.width / 2, e.y + e.height / 2);
 
   /// Zahl der geplanten Gegner-Auftritte im ganzen Level (für Tests und Balance).
   int get plannedEnemies => _spawns.where((e) => e.kind != PyEnemyKind.satellite).fold(0, (a, e) => a + e.count);
@@ -382,6 +384,7 @@ class PyGame {
     _lastSection = -1;
     _extraNext = PyConst.extraLifeEvery.toDouble();
     _checkpoint = 0;
+    _beaten.clear();
     _resetPowers();
     _placePowers();
     for (final t in _targets) {
@@ -390,6 +393,40 @@ class PyGame {
       t.rise = 0;
     }
     _respawn();
+  }
+
+  /// Endgegner am Ende jedes Abschnitts: solange er lebt, steht das Bild.
+  PyEnemy? boss;
+  int bossMax = 0;
+  final _beaten = <int>{};
+
+  void _summonBoss(int s) {
+    bossMax = ((6 + s * 2) * difficulty.enemies).round().clamp(4, 60).toInt();
+    final e = PyEnemy(PyEnemyKind.boss, PyConst.w + 10, 90, -70)..hp = bossMax
+      ..power = s;
+    boss = e;
+    enemies.add(e);
+    events.add('ufo');
+  }
+
+  /// An welcher Stelle des Bildlaufs der Endgegner des Abschnitts [s] wartet.
+  double _bossGate(int s) => (s + 1) * PyConst.sectionCols * PyConst.col - PyConst.w - (s == PyConst.sections - 1 ? 20.0 : 0.0);
+
+  void _bossDown() {
+    final s = ((boss!.power) % PyConst.sections);
+    boss = null;
+    _beaten.add(s);
+    enemyShots.clear();
+    events.add('clear');
+    if (s == PyConst.sections - 1) _win();
+  }
+
+  /// Sieg: übrige Leben zählen extra; danach lässt sich weiterspielen.
+  void _win() {
+    _add(500 * lives);
+    if (score > best) best = score;
+    phase = PyPhase.won;
+    events.add('won');
   }
 
   void start() {
@@ -411,6 +448,7 @@ class PyGame {
     round++;
     scroll = 0;
     _checkpoint = 0;
+    _beaten.clear();
     for (final t in _targets) {
       t.alive = true;
       t.launched = false;
@@ -439,6 +477,7 @@ class PyGame {
     bangs.clear();
     enemies.clear();
     enemyShots.clear();
+    boss = null;
     fuel = 100;
     shipX = 60;
     shipY = _safeY();
@@ -594,6 +633,7 @@ class PyGame {
       _floor[c] = _floor[bc];
     }
     _targets.add(PyTarget(PyTargetKind.base, bc * PyConst.col.toDouble(), 800));
+    _openNarrows(free);
 
     // Fliegende Gegner: je Abschnitt eine eigene Mischung, nach hinten dichter.
     _spawns = [];
@@ -638,6 +678,23 @@ class PyGame {
       }
     }
     _spawns.sort((a, b) => a.x.compareTo(b.x));
+  }
+
+  /// Überall, wo Bodenerhebung und Decke dicht hintereinander liegen (etwa am Übergang von den
+  /// Hochhäusern ins Labyrinth), bleibt mindestens eine Schiffslänge weit genug Platz.
+  void _openNarrows(int free) {
+    const span = 10, need = 44;
+    for (var c = 0; c < totalCols; c++) {
+      var floor = 0;
+      for (var i = c; i < c + span; i++) {
+        floor = max(floor, floorAt(i));
+      }
+      final most = max(0, free - floor - need);
+      for (var i = c; i < c + span; i++) {
+        final at = i % totalCols;
+        if (_ceil[at] > most) _ceil[at] = most;
+      }
+    }
   }
 
   /// Satelliten mit Power-Ups: harmlos, langsam, je Abschnitt ein paar, bei jedem Flug neu verteilt.
@@ -717,8 +774,23 @@ class PyGame {
     if (invuln > 0) invuln = max(0, invuln - dt);
     if (spreadT > 0) spreadT = max(0, spreadT - dt);
     if (dropT > 0) dropT = max(0, dropT - dt);
-    final sp = speed;
-    scroll += sp * dt;
+    var sp = speed;
+    if (boss == null) {
+      final here = ((scroll + PyConst.w - 1) / PyConst.col ~/ PyConst.sectionCols).clamp(0, PyConst.sections - 1).toInt();
+      final gate = _bossGate(here);
+      // Nur beim Überschreiten, damit Sprünge keinen Endgegner auslösen.
+      if (!_beaten.contains(here) && scroll < gate && scroll + sp * dt >= gate) {
+        scroll = gate;
+        _summonBoss(here);
+      }
+    }
+    if (boss == null) {
+      scroll += sp * dt;
+    } else {
+      sp = 0;
+      // Während des Kampfes geht der Treibstoff nicht aus.
+      fuel = max(fuel, 30);
+    }
     if (scroll >= levelLength) {
       // Ende der Karte ohne Sieg über die Basis: nächste Runde, etwas härter.
       scroll -= levelLength;
@@ -731,6 +803,7 @@ class PyGame {
       }
       enemies.clear();
       enemyShots.clear();
+      _beaten.clear();
       _spawnIdx = 0;
       _lastSection = -1;
     }
@@ -883,6 +956,19 @@ class PyGame {
         case PyEnemyKind.fireball:
         case PyEnemyKind.meteor:
           e.x += e.vx * dt;
+        case PyEnemyKind.boss:
+          e.x = max(PyConst.w - e.width - 14, e.x + e.vx * dt);
+          e.y = (86 + 52 * sin(e.age * 1.3)).clamp(PyConst.hud + 6, PyConst.h - e.height - 24).toDouble();
+          e.reload -= dt;
+          if (e.reload <= 0 && e.x < PyConst.w - e.width) {
+            e.reload = max(0.7, 1.7 - 0.08 * stage);
+            _aimedShot(e.x, e.y + e.height / 2, 90 + 4.0 * min(stage, 20));
+            // Ab der Hälfte der Kraft kommt ein Fächer dazu.
+            if (e.hp * 2 <= bossMax) {
+              enemyShots.add(PyEShot(e.x, e.y + 6, -95, -32));
+              enemyShots.add(PyEShot(e.x, e.y + e.height - 6, -95, 32));
+            }
+          }
       }
     }
     enemies.removeWhere((e) => !e.alive || e.x < -60);
@@ -1018,6 +1104,7 @@ class PyGame {
       events.add('bang');
       _add(e.points);
       if (e.kind == PyEnemyKind.satellite) _award(e.power);
+      if (e.kind == PyEnemyKind.boss) _bossDown();
     } else {
       events.add('hit');
     }
@@ -1110,11 +1197,9 @@ class PyGame {
         basesDown++;
         events.add('clear');
         if (section >= PyConst.sections - 1) {
-          // Sieg: übrige Leben zählen extra; danach lässt sich weiterspielen.
-          _add(500 * lives);
-          if (score > best) best = score;
-          phase = PyPhase.won;
-          events.add('won');
+          boss?.alive = false;
+          boss = null;
+          _win();
         } else {
           scroll = levelLength - 1;
         }

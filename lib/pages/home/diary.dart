@@ -80,9 +80,23 @@ class _DiaryPageState extends State<DiaryPage> {
     for (final e in entries) ?Diary.dayFromName(Diary.baseName(e))?.day,
   };
 
+  var _generation = 0;
+  var _loadingMonth = true;
+
+  /// In Stufen laden: erst welche Tage Einträge haben, dann Orte und Videos, dann die Fotos.
+  /// So ist der Kalender sofort richtig, auch wenn das Entschlüsseln der Vorschauen dauert.
   Future<void> _reload() async {
     final shown = month;
+    final run = ++_generation;
+    bool stale() => !mounted || shown != month || run != _generation;
+
     final found = await Diary.entriesInMonth(shown.year, shown.month);
+    if (stale()) return;
+    setState(() {
+      entries = found;
+      _loadingMonth = false;
+    });
+
     final logs = await DayLogs.month(shown.year, shown.month);
     final locs = <String, DiaryLocation?>{};
     final vids = <String, int>{};
@@ -90,24 +104,30 @@ class _DiaryPageState extends State<DiaryPage> {
       locs[e] = await Diary.readLocation(e);
       vids[e] = Diary.videosOf(e).length;
     }
+    final mediaMap = Diary.mediaFor(found, VoiceNotes.listAll());
+    if (stale()) return;
+    setState(() {
+      locations = locs;
+      videoCounts = vids;
+      media = mediaMap;
+      dayLogs = logs;
+    });
+
     final photos = <int, Uint8List>{};
     for (final e in found) {
       final d = Diary.dayFromName(Diary.baseName(e))?.day;
       if (d == null || photos.containsKey(d)) continue;
       final b = await Diary.calendarPhoto(e);
-      if (b != null) photos[d] = b;
+      if (stale()) return;
+      if (b == null) continue;
+      photos[d] = b;
+      setState(() => dayPhotos = Map.of(photos));
     }
     final stray = await Diary.strayEntries();
-    final mediaMap = Diary.mediaFor(found, VoiceNotes.listAll());
-    if (!mounted || shown != month) return;
+    if (stale()) return;
     setState(() {
-      strays = stray;
-      entries = found;
-      locations = locs;
-      videoCounts = vids;
-      media = mediaMap;
       dayPhotos = photos;
-      dayLogs = logs;
+      strays = stray;
     });
   }
 
@@ -118,6 +138,7 @@ class _DiaryPageState extends State<DiaryPage> {
       locations = {};
       dayPhotos = {};
       dayLogs = {};
+      _loadingMonth = true;
     });
     _reload();
   }
@@ -135,6 +156,9 @@ class _DiaryPageState extends State<DiaryPage> {
       month = DateTime(picked.year, picked.month);
       entries = [];
       locations = {};
+      dayPhotos = {};
+      dayLogs = {};
+      _loadingMonth = true;
     });
     _reload();
   }
@@ -147,6 +171,11 @@ class _DiaryPageState extends State<DiaryPage> {
   /// Tag antippen: kein Eintrag = neuer Eintrag, einer = öffnen, mehrere =
   /// Auswahl.
   Future<void> _openDay(DateTime day) async {
+    // Noch nicht geladen: erst nachsehen, sonst wirkt der Tag leer.
+    if (_loadingMonth) {
+      entries = await Diary.entriesInMonth(day.year, day.month);
+      if (!mounted) return;
+    }
     final list = _entriesOf(day);
     if (list.isEmpty) return _openNew(day);
     if (list.length == 1) return _openEntry(list.first);
@@ -613,7 +642,9 @@ class _DiaryPageState extends State<DiaryPage> {
                 ],
               ),
             const Divider(height: 24),
-            if (entries.isEmpty)
+            if (_loadingMonth)
+              const LinearProgressIndicator(key: Key('diary-loading'))
+            else if (entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: Text('Keine Einträge in diesem Monat')),

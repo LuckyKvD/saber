@@ -54,7 +54,7 @@ abstract class LiveTv {
   static const _closed = 'https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8';
 
   /// Stand der Senderliste; eine selbst geänderte Liste wird einmal nachgezogen.
-  static const version = 1;
+  static const version = 2;
   static int Function() readVersion = () => stows.kinoLiveVersion.value;
   static void Function(int) writeVersion = (v) => stows.kinoLiveVersion.value = v;
 
@@ -63,7 +63,7 @@ abstract class LiveTv {
   static List<LiveChannel> upgrade(List<LiveChannel> old) {
     final out = [
       for (final c in old)
-        if (c.url != _closed)
+        if (c.url != _closed && !const {'one', 'ard alpha', 'tagesschau24'}.contains(c.name.trim().toLowerCase()))
           if (c.name == 'ZDFneo' && c.url == _neo)
             const LiveChannel('neo', _neo)
           else if (c.name == 'ZDFinfo' && c.url == _info)

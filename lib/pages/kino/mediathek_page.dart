@@ -142,7 +142,7 @@ class _MediathekTabState extends State<_MediathekTab> {
         child: ListView(
           children: [
             ListTile(key: const Key('mt-channel-all'), title: const Text('Alle Sender'), selected: _channel == null, onTap: () => Navigator.pop(ctx, '')),
-            for (final s in MediathekApi.channels) ListTile(key: Key('mt-channel-$s'), title: Text(s), selected: _channel == s, onTap: () => Navigator.pop(ctx, s)),
+            for (final s in MediathekApi.channels) ListTile(key: Key('mt-channel-$s'), title: Text(MediathekApi.channelLabel(s)), selected: _channel == s, onTap: () => Navigator.pop(ctx, s)),
           ],
         ),
       ),
@@ -218,7 +218,7 @@ class _MediathekTabState extends State<_MediathekTab> {
               child: Wrap(
                 spacing: 8,
                 children: [
-                  ActionChip(key: const Key('mt-channel'), avatar: const Icon(Icons.tv, size: 16), label: Text(_channel ?? 'Alle Sender'), onPressed: _pickChannel),
+                  ActionChip(key: const Key('mt-channel'), avatar: const Icon(Icons.tv, size: 16), label: Text(_channel == null ? 'Alle Sender' : MediathekApi.channelLabel(_channel!)), onPressed: _pickChannel),
                   ActionChip(key: const Key('mt-minutes'), avatar: const Icon(Icons.timer_outlined, size: 16), label: Text(_minMinutes == 0 ? 'Jede Länge' : 'ab $_minMinutes Min'), onPressed: _pickMinutes),
                   PopupMenuButton<MediathekGroup>(
                     key: const Key('mt-group'),

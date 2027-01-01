@@ -392,6 +392,7 @@ class PyHdPainter extends CustomPainter {
   }
 
   void _enemy(Canvas canvas, PyEnemy e) {
+    if (e.kind == PyEnemyKind.boss) return pyDrawBoss(canvas, e, tick, g.bossMax);
     final x = e.x;
     final y = e.y;
     final w = e.width;
@@ -482,6 +483,8 @@ class PyHdPainter extends CustomPainter {
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
         canvas.drawLine(c + const Offset(0, -5), c + const Offset(0, -10), Paint()..color = const Color(0xFFB0B8C8)..strokeWidth = 1);
         canvas.drawCircle(c + const Offset(0, -10), 1.3, Paint()..color = tick % 16 < 8 ? col : const Color(0xFF404858));
+      case PyEnemyKind.boss:
+        break;
       case PyEnemyKind.mine:
         final c = Offset(x + w / 2, y + h / 2);
         for (var i = 0; i < 8; i++) {
@@ -553,4 +556,30 @@ class PyHdPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PyHdPainter old) => true;
+}
+
+/// Endgegner: gepanzertes Schiff mit glühendem Kern und Kraftbalken (für beide Grafikstile).
+void pyDrawBoss(Canvas canvas, PyEnemy e, int tick, int max) {
+  final x = e.x, y = e.y, w = e.width, h = e.height;
+  final c = Offset(x + w / 2, y + h / 2);
+  final hull = Path()
+    ..moveTo(x, c.dy)
+    ..lineTo(x + w * 0.35, y)
+    ..lineTo(x + w, y + h * 0.18)
+    ..lineTo(x + w * 0.82, c.dy)
+    ..lineTo(x + w, y + h * 0.82)
+    ..lineTo(x + w * 0.35, y + h)
+    ..close();
+  canvas.drawPath(hull, Paint()..color = const Color(0xFF6C3FB5));
+  canvas.drawPath(
+    hull,
+    Paint()
+      ..color = const Color(0xFFE0C8FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4,
+  );
+  canvas.drawCircle(c, 7, Paint()..color = tick % 10 < 5 ? const Color(0xFFFF5252) : const Color(0xFFFFD34A));
+  canvas.drawRect(Rect.fromLTWH(x - 5, c.dy - 2, 8, 4), Paint()..color = const Color(0xFFB0B8C8));
+  canvas.drawRect(Rect.fromLTWH(x, y - 7, w, 3.5), Paint()..color = const Color(0xFF404858));
+  canvas.drawRect(Rect.fromLTWH(x, y - 7, w * (max <= 0 ? 0 : (e.hp / max).clamp(0, 1)), 3.5), Paint()..color = const Color(0xFFFF5252));
 }

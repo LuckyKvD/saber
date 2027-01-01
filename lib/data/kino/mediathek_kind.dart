@@ -27,7 +27,24 @@ enum MediathekKind {
     caseSensitive: false,
   );
 
-  /// Schätzung für [i]. Reihenfolge: Kinder, Nachrichten, Doku, Serie, Serie (Folge/Staffel im Titel), Spielfilm (ab 70 Minuten), Serie (Thema, 20–69 Minuten), sonst „Sonstiges“.
+  /// Wörter, die in Sendung oder Titel auf einen Film hindeuten.
+  static final _filmHead = RegExp(r'spielfilm|fernsehfilm|\bfilme?\b|film(mittwoch|reihe|sommer|zeit|nacht|im)|kino|\bkrimi|tatort|polizeiruf|komödie|thriller|western|melodram|märchen', caseSensitive: false);
+
+  /// In der Beschreibung zählen nur eindeutige Wörter („Der Film zeigt …“ steht auch unter Dokus).
+  static final _filmText = RegExp(r'spielfilm|fernsehfilm|komödie|thriller|\bdrama\b|western|\bkrimi|verfilmung|liebesfilm|kinofilm', caseSensitive: false);
+  static final _noFilm = RegExp(
+    r'talk|show|quiz|konzert|sport|fußball|biathlon|olympia|gottesdienst|landtag|bundestag|magazin|karneval|fasching|fastnacht|kabarett|festival|\boper\b|ballett|\bgala\b|livestream|\blive\b|gespräch|diskussion|interview|kochen',
+    caseSensitive: false,
+  );
+
+  /// Lang allein reicht nicht: Es braucht auch einen Hinweis auf einen Film.
+  static bool _isFilm(MediathekItem i) {
+    final head = '${i.topic} ${i.title}';
+    if (_noFilm.hasMatch(head)) return false;
+    return _filmHead.hasMatch(head) || _filmText.hasMatch(i.description);
+  }
+
+  /// Schätzung für [i]. Reihenfolge: Kinder, Nachrichten, Doku, Serie, Serie (Folge/Staffel im Titel), Spielfilm (ab 70 Minuten mit Film-Hinweis), Serie (Thema, 20–69 Minuten), sonst „Sonstiges“.
   static MediathekKind of(MediathekItem i) {
     final ch = i.channel.toLowerCase();
     final topic = i.topic;
@@ -37,8 +54,8 @@ enum MediathekKind {
     if (_news.hasMatch(topic) || (_news.hasMatch(title) && minutes < 70)) return news;
     if (_doku.hasMatch(topic) || (_doku.hasMatch(title) && minutes >= 20)) return doku;
     if (_seriesTitle.hasMatch(title)) return series;
-    // Ab 70 Minuten ist es ein Film, auch bei Reihen wie „Tatort“ (Fernsehfilm-Länge).
-    if (minutes >= 70) return film;
+    // Ab 70 Minuten mit Film-Hinweis, auch bei Reihen wie „Tatort“ (Fernsehfilm-Länge).
+    if (minutes >= 70) return _isFilm(i) ? film : other;
     if (_seriesTopic.hasMatch(topic)) return series;
     if (minutes >= 20 && topic.isNotEmpty && topic != title) return series;
     return other;

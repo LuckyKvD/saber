@@ -256,6 +256,8 @@ class PyPainter extends CustomPainter {
     for (final e in g.enemies) {
       if (!e.alive || g.buried(e)) continue;
       switch (e.kind) {
+        case PyEnemyKind.boss:
+          pyDrawBoss(canvas, e, tick, g.bossMax);
         case PyEnemyKind.ufo:
           _sprite(canvas, p, pyUfo, e.x, e.y, scale: 2.7);
         case PyEnemyKind.raider:
@@ -463,8 +465,9 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
   bool _god = false, _weapons = false, _cheated = false, _sheetOpen = false;
 
   /// Wurde schon ein Controller benutzt? Dann zeigen die Menüs ihre Auswahl.
-  bool _padUsed = false;
   int _choice = 0;
+  bool _levels = false;
+  final _chosen = GlobalKey();
   bool _scan = false;
   double _ufoAcc = 0;
 
@@ -567,7 +570,6 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     if (k.keyLabel.startsWith('Audio') || k.keyLabel.startsWith('Media')) return KeyEventResult.ignored;
     if (e is KeyDownEvent) {
       _keys.add(k);
-      if (k.keyLabel.startsWith('Game Button')) _padUsed = true;
       if (cheatCombo(_keys)) {
         unawaited(_cheats());
         return KeyEventResult.handled;
@@ -577,8 +579,11 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         final at = _choice.clamp(0, entries.length - 1);
         final side = k == LogicalKeyboardKey.arrowLeft ? -1 : (k == LogicalKeyboardKey.arrowRight ? 1 : 0);
         if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
-          _padUsed = true;
           setState(() => _choice = (at + (k == LogicalKeyboardKey.arrowUp ? -1 : 1)) % entries.length);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final chosen = _chosen.currentContext;
+            if (chosen != null) unawaited(Scrollable.ensureVisible(chosen, alignment: 0.5));
+          });
           return KeyEventResult.handled;
         }
         // Links/rechts wählt vor dem Start die Schwierigkeit, Y öffnet Ton und Rüttler.
@@ -599,8 +604,13 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
           return KeyEventResult.handled;
         }
         if (k == LogicalKeyboardKey.gameButtonB) {
-          if (_paused) _togglePause();
-          if (_g.phase == PyPhase.won) _newFlight();
+          if (_levels) {
+            _showLevels(false);
+          } else if (_paused) {
+            _togglePause();
+          } else if (_g.phase == PyPhase.won) {
+            _toTitle();
+          }
           return KeyEventResult.handled;
         }
       }
@@ -618,16 +628,69 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
   bool get _menu => _paused || _g.phase == PyPhase.ready || _g.phase == PyPhase.over || _g.phase == PyPhase.won;
 
   List<(String, String, VoidCallback)> get _entries {
-    final sound = ('sound', 'Ton und Rüttler', () => unawaited(_soundSheet()));
-    final view = ('view', 'Steuerung und Bild', () => unawaited(_viewSheet()));
-    final stats = ('stats', 'Bestenliste', () => unawaited(_statsSheet()));
+    final settings = ('settings', 'Einstellungen', () => unawaited(_settings()));
     final leave = ('leave', 'Verlassen', () => unawaited(Navigator.of(context).maybePop()));
-    if (_paused) return [('resume', 'Weiter', _togglePause), ('new', 'Neuer Flug', () {
-      _togglePause();
-      _restartFlight();
-    }), sound, view, stats, leave];
-    if (_g.phase == PyPhase.won) return [('continue', 'Weiterspielen', _continue), ('new', 'Neuer Flug', _restartFlight), leave];
-    return [('start', 'Start', _begin), ('diff', 'Stufe: ${_g.difficulty.label}', () => _setDiff((_g.difficulty.index + 1) % PyDifficulty.values.length)), sound, view, stats, leave];
+    final title = ('title', 'Zum Hauptmenü', _toTitle);
+    if (_levels) {
+      final open = GameStats.parse(stows.gameStats.value).pyro.bestSection.clamp(1, PyConst.sections);
+      return [
+        for (var i = 0; i < open; i++) ('level$i', '${i + 1} · ${PyConst.sectionNames[i]}', () => _startAt(i)),
+        ('back', 'Zurück', () => _showLevels(false)),
+      ];
+    }
+    if (_paused) {
+      return [('resume', 'Weiter', _togglePause), ('new', 'Neu anfangen', () {
+        _togglePause();
+        _restartFlight();
+      }), settings, title, leave];
+    }
+    if (_g.phase == PyPhase.won) return [('continue', 'Weiterspielen', _continue), title, leave];
+    return [
+      ('start', _g.phase == PyPhase.over ? 'Noch einmal' : 'Neues Spiel', _begin),
+      ('levels', 'Abschnitt wählen', () => _showLevels(true)),
+      ('best', 'Bestenliste', () => unawaited(_statsSheet())),
+      ('diff', 'Schwierigkeit: ${_g.difficulty.label}', () => _setDiff((_g.difficulty.index + 1) % PyDifficulty.values.length)),
+      settings,
+      leave,
+    ];
+  }
+
+  void _showLevels(bool on) => setState(() {
+    _levels = on;
+    _choice = 0;
+  });
+
+  void _startAt(int section) {
+    _levels = false;
+    _restartFlight();
+    _g.jumpTo(section);
+    setState(() => _choice = 0);
+  }
+
+  void _toTitle() {
+    if (_paused) _togglePause();
+    _cheated = _god || _weapons;
+    _g.reset();
+    _counted = false;
+    _basesCounted = 0;
+    setState(() => _choice = 0);
+  }
+
+  Future<void> _settings() async {
+    var next = '';
+    await _sheet('Einstellungen', () => [
+      PadRow('pyro-set-sound', 'Ton, Musik und Rüttler …', onSelect: () {
+        next = 'sound';
+        Navigator.of(context).pop();
+      }),
+      PadRow('pyro-set-view', 'Steuerung und Bild …', onSelect: () {
+        next = 'view';
+        Navigator.of(context).pop();
+      }),
+    ]);
+    if (!mounted) return;
+    if (next == 'sound') await _soundSheet();
+    if (next == 'view') await _viewSheet();
   }
 
   void _restartFlight() {
@@ -862,7 +925,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
             ),
           ],
         ),
-        body: LayoutBuilder(
+        body: Stack(children: [LayoutBuilder(
           builder: (context, c) {
             final portrait = c.maxHeight > c.maxWidth;
             final field = _field();
@@ -882,8 +945,45 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
             );
           },
         ),
+        // Dasselbe Menü wie in Tiefenlicht, über der ganzen Seite.
+        if (_menu) Positioned.fill(child: _menuCard()),
+        ]),
       ),
     );
+  }
+
+  Widget _menuCard() {
+    const soft = TextStyle(color: Colors.white70);
+    const bright = TextStyle(color: Colors.white);
+    final r = GameStats.parse(stows.gameStats.value).pyro;
+    final won = _g.phase == PyPhase.won;
+    final title = _levels
+        ? 'Abschnitt wählen'
+        : _paused
+        ? 'Pause'
+        : switch (_g.phase) {
+            PyPhase.won => 'SIEG! Die Festung ist gefallen',
+            PyPhase.over => 'Game Over',
+            _ => 'Pyrojet',
+          };
+    final card = GameMenuCard(
+      title: title,
+      texts: [
+        if (won) ...[
+          Text('${_g.score} Punkte', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text('Rekord ${_g.best} · ${_g.difficulty.label}', style: soft),
+          const Text('Weiterspielen: schneller, mehr Gegner', style: soft),
+        ] else if (_g.phase == PyPhase.over)
+          Text('${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}', style: bright)
+        else if (!_paused && !_levels)
+          Text('Am Ende jedes Abschnitts wartet ein Endgegner.${r.bestScore > 0 ? '\nRekord ${r.bestScore}' : ''}', textAlign: TextAlign.center, style: soft),
+      ],
+      entries: _entries,
+      selected: _choice,
+      prefix: 'pyro-menu',
+      chosen: _chosen,
+    );
+    return won ? KeyedSubtree(key: const Key('pyro-won'), child: card) : card;
   }
 
   Widget _field() {
@@ -897,101 +997,11 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         fit: StackFit.expand,
         children: [
           CustomPaint(painter: stows.pyroHd.value ? PyHdPainter(_g, _tick) : PyPainter(_g, _tick, _scan)),
-          if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder A: Start · ◀ ▶ Stufe · Y Ton', diff: true, menu: true),
-          if (_g.phase == PyPhase.over) _msg('GAME OVER', '${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}\ntippen für neuen Flug', diff: true, menu: true),
-          if (_g.phase == PyPhase.won) _won(),
-          if (_paused) _msg('PAUSE', 'Start-Taste oder Pause-Knopf', menu: true),
+          if (_g.phase == PyPhase.won) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Fireworks(_tick)))),
         ],
       ),
     );
   }
-
-  /// Auswahlliste für den Controller.
-  Widget _padList() {
-    final entries = _entries;
-    final at = _choice.clamp(0, entries.length - 1);
-    return Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      alignment: WrapAlignment.center,
-      children: [
-        for (final (i, e) in entries.indexed)
-          GestureDetector(
-            key: Key('pyro-menu-${e.$1}'),
-            onTap: e.$3,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(color: i == at ? C64.yellow : C64.darkGrey, borderRadius: BorderRadius.circular(4)),
-              child: Text(e.$2, style: TextStyle(color: i == at ? C64.black : C64.white, fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _msg(String a, String b, {bool diff = false, bool menu = false}) => Center(
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Container(
-      constraints: const BoxConstraints(maxWidth: 380),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      color: const Color(0xCC000000),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(a, style: const TextStyle(color: C64.yellow, fontSize: 22, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-          Text(b, textAlign: TextAlign.center, style: const TextStyle(color: C64.white, fontSize: 12, fontFamily: 'monospace')),
-          if (diff) ...[const SizedBox(height: 6), _diffChips()],
-          if (menu && _padUsed) ...[const SizedBox(height: 6), _padList()],
-        ],
-      ),
-    ),
-    ),
-  );
-
-  Widget _diffChips() => Wrap(
-    key: const Key('pyro-diff'),
-    spacing: 4,
-    children: [
-      for (final d in PyDifficulty.values)
-        GestureDetector(
-          key: Key('pyro-diff-${d.index}'),
-          onTap: () => _setDiff(d.index),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(color: _g.difficulty == d ? C64.yellow : C64.darkGrey, borderRadius: BorderRadius.circular(4)),
-            child: Text(d.label, style: TextStyle(color: _g.difficulty == d ? C64.black : C64.white, fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-          ),
-        ),
-    ],
-  );
-
-  Widget _won() => Center(
-    child: Container(
-      key: const Key('pyro-won'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      color: const Color(0xDD000000),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('SIEG!', style: TextStyle(color: C64.yellow, fontSize: 24, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-          Text('${_g.score} Punkte', style: const TextStyle(color: C64.white, fontSize: 14, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-          Text('Rekord ${_g.best} · ${_g.difficulty.label}', style: const TextStyle(color: C64.lightGrey, fontSize: 11, fontFamily: 'monospace')),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton(key: const Key('pyro-continue'), onPressed: _continue, child: const Text('Weiterspielen')),
-              const SizedBox(width: 8),
-              OutlinedButton(key: const Key('pyro-newflight'), onPressed: _newFlight, child: const Text('Neuer Flug')),
-            ],
-          ),
-          if (_padUsed) Padding(padding: const EdgeInsets.only(bottom: 4), child: _padList()),
-          const Text('Weiter: schneller, mehr Gegner', style: TextStyle(color: C64.lightGrey, fontSize: 10, fontFamily: 'monospace')),
-        ],
-      ),
-    ),
-  );
 
   Widget _panel(bool pad, bool portrait) {
     final best = GameStats.parse(stows.gameStats.value).pyro;
@@ -1074,4 +1084,30 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
       ),
     );
   }
+}
+
+/// Feuerwerk nach dem Sieg: wiederkehrende Sterne an wechselnden Stellen.
+class _Fireworks extends CustomPainter {
+  _Fireworks(this.tick);
+  final int tick;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const colors = [C64.yellow, C64.orange, C64.cyan, C64.lightGreen, C64.red, C64.white];
+    for (var burst = 0; burst < 6; burst++) {
+      final time = tick + burst * 17;
+      final age = (time % 80) / 80;
+      final r = Random((time ~/ 80) * 31 + burst);
+      final at = Offset(size.width * (0.12 + 0.76 * r.nextDouble()), size.height * (0.1 + 0.6 * r.nextDouble()));
+      final reach = size.shortestSide * (0.12 + 0.16 * r.nextDouble()) * sqrt(age);
+      final paint = Paint()..color = colors[r.nextInt(colors.length)].withValues(alpha: 1 - age);
+      for (var i = 0; i < 18; i++) {
+        final a = i * pi / 9;
+        canvas.drawCircle(at + Offset(cos(a) * reach, sin(a) * reach + size.height * 0.06 * age * age), 2.6 * (1 - age) + 0.8, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Fireworks old) => old.tick != tick;
 }
