@@ -48,10 +48,11 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
   static const _barHeight = 78.0;
   static const _holdMs = 350;
 
-  Widget _picture(EditorImage image, BoxFit fit) {
+  Widget _picture(EditorImage image, BoxFit fit, int cacheWidth) {
     if (image is PngEditorImage) {
       return Image(
-        image: image.imageProvider,
+        // Nur so groß dekodieren wie angezeigt: Originalfotos sind sehr groß.
+        image: ResizeImage.resizeIfNeeded(cacheWidth, null, image.imageProvider),
         fit: fit,
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined)),
@@ -228,7 +229,7 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
                           ),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: _picture(image, BoxFit.cover),
+                        child: _picture(image, BoxFit.cover, 240),
                       ),
                     ),
                   );
@@ -262,7 +263,7 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
                         onTap: () => setState(() => _open = null),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
-                          child: _picture(_open!, BoxFit.contain),
+                          child: _picture(_open!, BoxFit.contain, 2000),
                         ),
                       ),
                     ),

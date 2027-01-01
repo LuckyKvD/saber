@@ -223,27 +223,34 @@ abstract class Diary {
   }
 
   /// Alle gespeicherten Orte mit ihrem Tag.
-  static Future<List<(DateTime, DiaryLocation)>> allLocations() async {
-    final result = <(DateTime, DiaryLocation)>[];
+  static Future<List<(DateTime, DiaryLocation)>> allLocations() async => [
+    for (final p in await allPlaces()) (p.day, p.location),
+  ];
+
+  /// Alle Einträge mit Ort (Pfad ohne Endung, Tag, Ort), nach Tag sortiert.
+  static Future<List<({String path, DateTime day, DiaryLocation location})>> allPlaces() async {
     final dir = Directory('${FileManager.documentsDirectory}$root');
-    if (!dir.existsSync()) return result;
+    if (!dir.existsSync()) return [];
+    final found = <(String, DateTime)>[];
     await for (final entity in dir.list(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.ort')) continue;
-      final base = entity.path.substring(
-        entity.path.lastIndexOf('/') + 1,
-        entity.path.length - 4,
-      );
-      final day = dayFromName(base);
-      if (day == null) continue;
-      final loc = await readLocation(
-        entity.path.substring(
-          FileManager.documentsDirectory.length,
-          entity.path.length - 4,
-        ),
-      );
-      if (loc != null) result.add((day, loc));
+      final path = entity.path.substring(FileManager.documentsDirectory.length, entity.path.length - 4);
+      final day = dayFromName(baseName(path));
+      if (day != null) found.add((path, day));
     }
-    result.sort((a, b) => a.$1.compareTo(b.$1));
+    final result = <({String path, DateTime day, DiaryLocation location})>[];
+    // In Päckchen lesen: Bei tausenden Einträgen sonst spürbar langsam.
+    for (final group in chunks(found, 48)) {
+      final locations = await Future.wait([for (final f in group) readLocation(f.$1)]);
+      for (var i = 0; i < group.length; i++) {
+        final loc = locations[i];
+        if (loc != null) result.add((path: group[i].$1, day: group[i].$2, location: loc));
+      }
+    }
+    result.sort((a, b) {
+      final c = a.day.compareTo(b.day);
+      return c != 0 ? c : a.path.compareTo(b.path);
+    });
     return result;
   }
 

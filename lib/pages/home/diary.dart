@@ -22,6 +22,7 @@ import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/editor/editor.dart';
+import 'package:saber/pages/home/diary_import_page.dart';
 import 'package:saber/pages/home/diary_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -582,6 +583,17 @@ class _DiaryPageState extends State<DiaryPage> {
                     icon: const Icon(Icons.picture_as_pdf),
                     label: const Text('PDF'),
                     onPressed: _exporting ? null : _export,
+                  ),
+                  TextButton.icon(
+                    key: const Key('diary-import'),
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: const Text('Import'),
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const DiaryImportPage()),
+                      );
+                      if (mounted) await _reload();
+                    },
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.public),

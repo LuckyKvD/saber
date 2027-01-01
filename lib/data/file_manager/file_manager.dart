@@ -257,13 +257,14 @@ class FileManager {
     bool awaitWrite = false,
     bool alsoUpload = true,
     DateTime? lastModified,
+    bool recent = true,
   }) async {
     filePath = _sanitisePath(filePath);
     log.fine('Writing to $filePath');
     // Arbeitskopien aus der Ablage sind nur vorübergehend: nicht zusätzlich hochladen.
     if (filePath.contains('/Aus der Ablage/')) alsoUpload = false;
 
-    await _saveFileAsRecentlyAccessed(filePath);
+    if (recent) await _saveFileAsRecentlyAccessed(filePath);
 
     final file = getFile(filePath);
     await _createFileDirectory(filePath);

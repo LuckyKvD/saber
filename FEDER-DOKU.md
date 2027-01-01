@@ -3001,3 +3001,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Mediathek, Knopf „Empfehlungen“: Filme und Serien, sortiert nach den Genres der eigenen Sammlung (Favoriten, eigene Sterne, Gesehenes) und der TMDB-Wertung. Berechnet auf dem Gerät; Titel aus der Sammlung und Gesehenes fehlen.
 - KI nur auf Knopfdruck und nach Rückfrage: Sie bekommt Lieblingsgenres, bis zu zehn Lieblingstitel und die Vorschläge.
+
+## 2.25.0
+
+- Tagebuch: Import eines Diarium-Exports (ZIP mit JSON und Medien) über „Import“ im Tagebuch. Text mit Formatierung, Fotos unverändert in der Fotoleiste, Videos, Tonaufnahmen, Ort und Temperaturen. Vorhandene Einträge werden nie überschrieben; der Import lässt sich anhalten und fortsetzen, auch auf ein Jahr begrenzen. PDF-Anhänge, Schlagwörter und Tracker werden nicht übernommen.
+- Tagebuch-Karte: nahe Einträge werden als Kreis mit Anzahl gebündelt; Antippen zoomt oder zeigt die Liste der Einträge.
+- Fotoleiste dekodiert Bilder nur in Anzeigegröße.

@@ -11,6 +11,8 @@ abstract final class DiaryPlaces {
   static String weatherText(DiaryWeather w) {
     String t(double v) => '${v.round()}°';
     final temp = w.tmin.round() == w.tmax.round() ? t(w.tmax) : '${t(w.tmin)} bis ${t(w.tmax)}';
+    // Aus einem Import sind nur Temperaturen bekannt (Code unter 0).
+    if (w.code < 0) return '🌡 $temp';
     return '${WxIcons.emoji(w.code)} ${WxIcons.label(w.code)}, $temp${w.rain == null ? '' : ' · Regen bis ${w.rain} %'}';
   }
 
