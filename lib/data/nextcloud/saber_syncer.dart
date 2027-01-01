@@ -13,6 +13,7 @@ import 'package:nextcloud/webdav.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/nextcloud/path_index.dart';
+import 'package:saber/data/nextcloud/raised_mtime.dart';
 import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -287,7 +288,13 @@ class const SaberSyncInterface()
     final rel = file.relativeLocalPath;
     if (KnownMtimes.isNote(rel) && file.localFile.existsSync()) {
       final known = KnownMtimes.get(rel);
-      if (KnownMtimes.differs(known, file.localFile.lastModifiedSync())) {
+      final localTime = file.localFile.lastModifiedSync();
+      if (KnownMtimes.differs(known, localTime) &&
+          !raisedOnUpload(
+            localTime,
+            known == null ? null : DateTime.fromMillisecondsSinceEpoch(known),
+            stows.fileSyncResyncEverythingDate.value,
+          )) {
         try {
           final localBytes = await FileManager.readBytes(file.localFile);
           // Gleicher Inhalt oder eine Fassung, die dieses Gerät selbst hochgeladen
@@ -636,6 +643,12 @@ class const SaberSyncInterface()
     final lastModifiedLocal = file.localFile.lastModifiedSync();
     if (lastModifiedRemote.difference(lastModifiedLocal).abs() <
         const Duration(milliseconds: 500)) {
+      return onEqualFiles;
+    } else if (raisedOnUpload(
+      lastModifiedLocal,
+      lastModifiedRemote,
+      stows.fileSyncResyncEverythingDate.value,
+    )) {
       return onEqualFiles;
     } else if (lastModifiedRemote.isAfter(lastModifiedLocal)) {
       return .remote;

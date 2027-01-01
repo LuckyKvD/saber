@@ -1,5 +1,5 @@
 name: Feder Android APK
-run-name: Feder 2.25.0 Beta · Lauf ${{ github.run_number }}
+run-name: Feder 2.25.1 Beta · Lauf ${{ github.run_number }}
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
       - "**.md"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -109,25 +109,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-      - name: Startseiten-Bilder in Branch dash-goldens ablegen
-        if: always() && github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          ls test/goldens/dash_*.png >/dev/null 2>&1 || exit 0
-          rm -rf /tmp/g && mkdir /tmp/g && cp test/goldens/dash_*.png /tmp/g/
-          mkdir /tmp/gb && cd /tmp/gb && git init -q -b dash-goldens
-          git config user.name "feder-ci"; git config user.email "ci@feder.invalid"
-          cp /tmp/g/*.png . && git add *.png
-          git commit -qm "Startseiten-Goldens Lauf ${GITHUB_RUN_NUMBER}"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dash-goldens
-
       - name: Build apk
         run: |
           BUILD_NR=$((200000 + GITHUB_RUN_NUMBER))
-          flutter build apk --build-number=$BUILD_NR --build-name=2.25.0-beta --dart-define=FEDER_BUILD="Feder 2.25.0 - Beta · Build $((GITHUB_RUN_NUMBER - 746)) (${GITHUB_SHA::7})"
+          flutter build apk --build-number=$BUILD_NR --build-name=2.25.1-beta --dart-define=FEDER_BUILD="Feder 2.25.1 - Beta · Build $((GITHUB_RUN_NUMBER - 746)) (${GITHUB_SHA::7})"
 
       - name: Paketstände unverändert
         run: cmp pubspec.lock feder.lock
@@ -146,6 +131,30 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Feder-2.25.0-Beta-Build-${{ steps.nr.outputs.nr }}
+          name: Feder-2.25.1-Beta-Build-${{ steps.nr.outputs.nr }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 1
+
+  goldens:
+    # Nur dieser Job darf schreiben; er hat keine Signier-Secrets.
+    name: Startseiten-Bilder in Branch dash-goldens ablegen
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Ablegen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir /tmp/g
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "dash-goldens-$GITHUB_RUN_NUMBER" -D /tmp/g || exit 0
+          cd /tmp/g && git init -q -b dash-goldens
+          git config user.name "feder-ci"; git config user.email "ci@feder.invalid"
+          git add *.png
+          git commit -qm "Startseiten-Goldens Lauf ${GITHUB_RUN_NUMBER}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dash-goldens

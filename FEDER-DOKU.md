@@ -3009,3 +3009,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Fotoleiste dekodiert Bilder nur in Anzeigegröße.
 - Nextcloud-Abgleich mit sehr vielen Dateien: Serverliste wird indiziert und darf länger dauern, neue Dateien werden nicht mehr einzeln abgefragt.
 - Pokale: Im Regal und unter „Alle Erfolge“ steht bei jedem Pokal, wie oft er erreicht wurde; die Glückwunsch-Meldung nennt die Zahl ebenfalls.
+
+## 2.25.1
+
+- Nextcloud-Abgleich: Dateien mit altem Datum (vor Dezember 2023) werden nach dem Hochladen nicht mehr wieder heruntergeladen.
+- Kino: TMDB-Schlüssel und Trakt-Zugang liegen im sicheren Speicher des Geräts statt in der Bibliotheksdatei; vorhandene Werte werden beim ersten Start übernommen.
+- Bauserver: Schreibrecht nur noch für den Schritt mit den Startseiten-Bildern, fremde Schritte auf feste Stände gesetzt, ungenutzte Dateien entfernt.

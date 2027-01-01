@@ -8,10 +8,12 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/kino/kino_parse.dart';
+import 'package:saber/data/kino/kino_secrets.dart';
 import 'package:saber/data/kino/series_groups.dart';
 import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/trakt.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Eine Videodatei im gewählten Ordner.
 class KinoFile {
@@ -144,12 +146,20 @@ class KinoLibrary extends ChangeNotifier {
     if (loaded) return;
     _dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'kino'));
     await _dir.create(recursive: true);
+    var legacy = const KinoSecrets();
+    var secrets = const KinoSecrets();
+    try {
+      await stows.kinoSecrets.waitUntilRead();
+      secrets = KinoSecrets.decode(stows.kinoSecrets.value);
+    } on Object catch (e) {
+      _log.warning('Sicherer Speicher nicht lesbar (${e.runtimeType})');
+    }
     try {
       final j = await readLibraryFile(_file);
       if (j != null) {
         rootUri = j['rootUri'] as String?;
         rootName = (j['rootName'] as String?) ?? '';
-        tmdbKey = (j['tmdbKey'] as String?) ?? '';
+        legacy = KinoSecrets.fromLegacy(j);
         files = [
           for (final f in (j['files'] as List? ?? const []))
             KinoFile(rel: (f as Map)['rel'] as String, uri: f['uri'] as String, size: (f['size'] as num).toInt(), modified: (f['mod'] as num).toInt()),
@@ -176,9 +186,6 @@ class KinoLibrary extends ChangeNotifier {
         }
         final t = ((j['trakt'] as Map?) ?? const {}).cast<String, Object?>();
         traktId = (t['id'] as String?) ?? '';
-        traktSecret = (t['secret'] as String?) ?? '';
-        traktAccess = (t['access'] as String?) ?? '';
-        traktRefresh = (t['refresh'] as String?) ?? '';
         traktExpires = ((t['exp'] as num?) ?? 0).toInt();
         for (final q in (t['queue'] as List? ?? const [])) {
           traktQueue.add((q as Map).cast<String, Object?>());
@@ -187,15 +194,35 @@ class KinoLibrary extends ChangeNotifier {
     } on Object catch (e) {
       _log.warning('Kino-Bibliothek nicht lesbar: $e');
     }
+    if (secrets.isEmpty) secrets = legacy;
+    tmdbKey = secrets.tmdbKey;
+    traktSecret = secrets.traktSecret;
+    traktAccess = secrets.traktAccess;
+    traktRefresh = secrets.traktRefresh;
     loaded = true;
+    // Alte Klartext-Werte entfernen: zweimal speichern, damit auch die `.bak` sauber ist.
+    if (!legacy.isEmpty) {
+      await _save();
+      await _save();
+    }
     notifyListeners();
   }
 
   Future<void> _save() async {
+    // Erst sicher ablegen, dann die Datei ohne Zugangsdaten schreiben. Klappt das nicht,
+    // bleiben sie vorerst in der Datei, damit nichts verloren geht.
+    var secured = false;
+    try {
+      stows.kinoSecrets.value = KinoSecrets(tmdbKey: tmdbKey, traktSecret: traktSecret, traktAccess: traktAccess, traktRefresh: traktRefresh).encode();
+      await stows.kinoSecrets.waitUntilWritten();
+      secured = true;
+    } on Object catch (e) {
+      _log.warning('Sicherer Speicher nicht beschreibbar (${e.runtimeType})');
+    }
     final j = {
       'rootUri': rootUri,
       'rootName': rootName,
-      'tmdbKey': tmdbKey,
+      if (!secured) 'tmdbKey': tmdbKey,
       'files': [for (final f in files) {'rel': f.rel, 'uri': f.uri, 'size': f.size, 'mod': f.modified}],
       'meta': {for (final e in meta.entries) e.key: e.value.toJson()},
       'notFound': notFound.toList(),
@@ -205,7 +232,12 @@ class KinoLibrary extends ChangeNotifier {
       'ctitle': customTitle,
       'myr': myRating,
       'cgenre': customGenres,
-      'trakt': {'id': traktId, 'secret': traktSecret, 'access': traktAccess, 'refresh': traktRefresh, 'exp': traktExpires, 'queue': traktQueue},
+      'trakt': {
+        'id': traktId,
+        if (!secured) ...{'secret': traktSecret, 'access': traktAccess, 'refresh': traktRefresh},
+        'exp': traktExpires,
+        'queue': traktQueue,
+      },
     };
     final text = jsonEncode(j);
     // Nacheinander und absturzsicher schreiben: gleichzeitiges Speichern (z. B.

@@ -341,6 +341,9 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder: TMDB-Schlüssel und Trakt-Zugang der Filmbibliothek (JSON), siehe kino_secrets.dart.
+  final kinoSecrets = SecureStow('kinoSecrets', '', volatile: !_isOnMainIsolate);
+
   final aiKeyClaude = SecureStow('aiKeyClaude', '', volatile: !_isOnMainIsolate);
   final aiKeyGemini = SecureStow(
     'aiKeyGemini',
