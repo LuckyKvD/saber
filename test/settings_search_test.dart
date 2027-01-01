@@ -56,4 +56,43 @@ void main() {
     expect(find.text('App-Sperre'), findsOneWidget);
     expect(find.text('Einheit'), findsOneWidget);
   });
+
+  testWidgets('Menü: Status bleibt, ein Tipp öffnet den Abschnitt, Suche findet alles', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SettingsSearchBody(
+              menu: true,
+              status: const [ListTile(title: Text('Abgleich'))],
+              children: [
+                SettingsSubtitle(subtitle: 'Sicherheit'),
+                const ListTile(title: Text('App-Sperre')),
+                SettingsSubtitle(subtitle: 'Wetter'),
+                const ListTile(title: Text('Einheit')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Abgleich'), findsOneWidget);
+    expect(find.text('Sicherheit'), findsOneWidget);
+    expect(find.text('App-Sperre'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settings-menu-Sicherheit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Abgleich'), findsOneWidget);
+    expect(find.text('App-Sperre'), findsOneWidget);
+    expect(find.text('Einheit'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settings-menu-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('App-Sperre'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('settings-search')), 'einheit');
+    await tester.pump();
+    expect(find.text('Einheit'), findsOneWidget);
+    expect(find.text('Abgleich'), findsOneWidget);
+  });
 }

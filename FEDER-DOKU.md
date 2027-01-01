@@ -3015,3 +3015,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Nextcloud-Abgleich: Dateien mit altem Datum (vor Dezember 2023) werden nach dem Hochladen nicht mehr wieder heruntergeladen.
 - Kino: TMDB-Schlüssel und Trakt-Zugang liegen im sicheren Speicher des Geräts statt in der Bibliotheksdatei; vorhandene Werte werden beim ersten Start übernommen.
 - Bauserver: Schreibrecht nur noch für den Schritt mit den Startseiten-Bildern, fremde Schritte auf feste Stände gesetzt, ungenutzte Dateien entfernt.
+- Einstellungen: nach Themen in Menüs sortiert; Suchfeld, Abgleich-Stand, lokale Verschlüsselung, „Nicht stören“ und der Neustart stehen immer oben.

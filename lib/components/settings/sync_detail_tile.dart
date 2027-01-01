@@ -102,7 +102,7 @@ class _SyncDetailTileState extends State<SyncDetailTile> {
         ListTile(
           dense: true,
           title: const Text('Konto'),
-          subtitle: Text(loggedIn ? stows.username.value : 'Nicht angemeldet (oben antippen, um dich anzumelden)'),
+          subtitle: Text(loggedIn ? stows.username.value : 'Nicht angemeldet (anmelden unter „Konto und Synchronisierung“)'),
         ),
         ListTile(
           dense: true,

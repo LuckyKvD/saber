@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 class SettingsSubtitle extends StatelessWidget {
-  const new({super.key, required this.subtitle});
+  const new({super.key, required this.subtitle, this.icon});
 
   final String subtitle;
+
+  /// Symbol des Menüpunkts, unter dem dieser Abschnitt steht.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {

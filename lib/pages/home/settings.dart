@@ -317,8 +317,10 @@ class _SettingsPageState extends State<SettingsPage> {
           SliverSafeArea(
             sliver: SliverToBoxAdapter(
               child: SettingsSearchBody(
-                children: [
-                SettingsSwitch(
+                status: [
+                  const SyncDetailTile(),
+                  const LocalEncryptionTile(),
+                  SettingsSwitch(
                   title: 'Nicht stören',
                   subtitle:
                       'An: keine Meldefenster von Feder, auch nicht im Hintergrund oder auf dem Sperrbildschirm. '
@@ -326,20 +328,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.do_not_disturb_on_outlined,
                   pref: stows.popupDnd,
                 ),
-                const RestartSettingsTile(),
-                SettingsSubtitle(subtitle: 'Netzwerk'),
-                const NetworkSettingsTile(),
-                SettingsSubtitle(subtitle: 'Startseite'),
-                SettingsSwitch(
-                  title: 'Gesundheitswerte in der Kopfzeile',
-                  subtitle:
-                      'Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff klein unter dem Datum. '
-                      'Die Werte kommen aus Health Connect und bleiben auf diesem Gerät. '
-                      'Fehlende Werte erscheinen nicht.',
-                  icon: Icons.favorite_border,
-                  pref: stows.homeHealthStrip,
+                  const RestartSettingsTile(),
+                ],
+                menu: true,
+                children: [
+                SettingsSubtitle(subtitle: 'Konto und Synchronisierung', icon: Icons.cloud_outlined),
+                const NextcloudProfile(),
+                SettingsButton(
+                  key: const Key('settings-jobs'),
+                  title: 'Wartende Aufgaben',
+                  subtitle: 'Was noch auf Netz wartet (Aufgaben, Kontakte, Mails): ansehen, übertragen oder verwerfen.',
+                  icon: Icons.pending_actions_outlined,
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JobsPage())),
                 ),
-                SettingsSubtitle(subtitle: 'Sicherheit'),
+                const DefaultTargetsTile(),
+                const NetworkSettingsTile(),
+                const ServerCleanupTile(),
+                SettingsSubtitle(subtitle: 'Sicherheit', icon: Icons.lock_outline),
                 SettingsSwitch(
                   title: 'App-Sperre',
                   subtitle:
@@ -377,7 +382,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: stows.appLockEnabled.value ? _chooseLockInterval : null,
                   ),
                 ),
-                const LocalEncryptionTile(),
                 if (stows.loggedIn && FederSession.isUnlocked)
                   ListenableBuilder(
                     listenable: stows.recKeyDate,
@@ -400,7 +404,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     icon: Icons.password,
                     onPressed: () => showPasswordChangePage(context),
                   ),
-                SettingsSubtitle(subtitle: 'Sicherung'),
+                SettingsSubtitle(subtitle: 'Sicherung und Import', icon: Icons.backup_outlined),
                 const GesamtsicherungTile(),
                 SettingsButton(
                   title: 'Sicherung erstellen und weitergeben',
@@ -476,18 +480,19 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.move_to_inbox,
                   onPressed: () => showSaberImportDialog(context),
                 ),
-                SettingsSubtitle(subtitle: 'Bildersammlung'),
-                SettingsButton(
-                  key: const Key('settings-image-library'),
-                  title: 'Bildersammlung',
-                  subtitle: 'Bilder für Notizbuchrücken, Klebebänder, Kartenrücken, Papier und Hintergrund anlegen, umbenennen und löschen. Überall sonst wählst du nur noch aus.',
-                  icon: Icons.photo_library_outlined,
-                  onPressed: () => showImageLibrary(context, manage: true),
+                SettingsSubtitle(subtitle: 'Startseite und Dock', icon: Icons.home_outlined),
+                const LauncherTile(),
+                const PhoneRoleTile(),
+                SettingsSwitch(
+                  title: 'Gesundheitswerte in der Kopfzeile',
+                  subtitle:
+                      'Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff klein unter dem Datum. '
+                      'Die Werte kommen aus Health Connect und bleiben auf diesem Gerät. '
+                      'Fehlende Werte erscheinen nicht.',
+                  icon: Icons.favorite_border,
+                  pref: stows.homeHealthStrip,
                 ),
-                const SpeechSettingsTile(),
-                const DragonSettingsTile(),
-                const PhoneImagesTile(),
-                SettingsSubtitle(subtitle: 'Startbildschirm'),
+                const StepsTile(),
                 SettingsSwitch(
                   key: const Key('settings-dock-bottom'),
                   title: 'Dock unten',
@@ -505,32 +510,65 @@ class _SettingsPageState extends State<SettingsPage> {
                   pref: stows.dockPhoneWindows,
                 ),
                 const DockWindowsTile(),
-                const FederPaletteTile(),
-                const StepsTile(),
-                const LauncherTile(),
                 const QuickAppTile(QuickSlot.pay),
                 const QuickAppTile(QuickSlot.cards),
-                const PhoneRoleTile(),
-                SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
-                const NextcloudProfile(),
-                SettingsButton(
-                  key: const Key('settings-jobs'),
-                  title: 'Wartende Aufgaben',
-                  subtitle: 'Was noch auf Netz wartet (Aufgaben, Kontakte, Mails): ansehen, übertragen oder verwerfen.',
-                  icon: Icons.pending_actions_outlined,
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JobsPage())),
+                SettingsSwitch(
+                  title: 'Widget: Vorschau der Schnellnotiz',
+                  subtitle:
+                      'Zeigt die erste Seite der Notiz „Schnellnotiz“ im '
+                      'Widget auf dem Startbildschirm. Achtung: Die Vorschau '
+                      'liegt unverschlüsselt im privaten App-Speicher und ist '
+                      'auf dem Startbildschirm sichtbar. Ausschalten löscht sie.',
+                  icon: Icons.widgets_outlined,
+                  pref: stows.widgetPreview,
+                  afterChange: (enabled) {
+                    if (!enabled) unawaited(QuickNote.clearPreview());
+                  },
                 ),
-                SettingsButton(
-                  key: const Key('settings-ablage'),
-                  title: 'Ablage',
-                  subtitle: 'Verschlüsselte Dokumentenablage: Speicherort wählen, Ordner importieren, prüfen.',
-                  icon: Icons.enhanced_encryption_outlined,
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AblagePage())),
+                ListTile(
+                  leading: const Icon(Icons.sticky_note_2_outlined),
+                  title: const Text('Widget: Zettelfarbe'),
+                  subtitle: ValueListenableBuilder<int>(
+                    valueListenable: stows.widgetColor,
+                    builder: (context, selected, _) => Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Wrap(
+                        spacing: 10,
+                        children: [
+                          for (final c in const [
+                            0xFFFFF59D, // Gelb
+                            0xFFF8BBD0, // Rosa
+                            0xFFBBDEFB, // Blau
+                            0xFFC8E6C9, // Grün
+                            0xFFFFE0B2, // Orange
+                            0xFFFFFFFF, // Weiß
+                          ])
+                            GestureDetector(
+                              onTap: () {
+                                stows.widgetColor.value = c;
+                                unawaited(QuickNote.setColor(c));
+                              },
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Color(c),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    width: selected == c ? 3 : 1,
+                                    color: selected == c
+                                        ? ColorScheme.of(context).primary
+                                        : Colors.black38,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                const DefaultTargetsTile(),
-                const SyncDetailTile(),
-                const ServerCleanupTile(),
-                SettingsSubtitle(subtitle: 'Erscheinungsbild'),
+                SettingsSubtitle(subtitle: 'Aussehen', icon: Icons.palette_outlined),
                 SettingsDropdown(
                   title: t.settings.prefLabels.locale,
                   icon: cupertino ? CupertinoIcons.globe : Icons.language,
@@ -631,6 +669,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.colorize,
                   pref: stows.accentColor,
                 ),
+                const FederPaletteTile(),
                 SettingsSwitch(
                   title: t.settings.prefLabels.hyperlegibleFont,
                   subtitle: t.settings.prefDescriptions.hyperlegibleFont,
@@ -645,8 +684,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                   pref: stows.hyperlegibleFont,
                 ),
-
-                SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
+                const DragonSettingsTile(),
+                SettingsButton(
+                  key: const Key('settings-image-library'),
+                  title: 'Bildersammlung',
+                  subtitle: 'Bilder für Notizbuchrücken, Klebebänder, Kartenrücken, Papier und Hintergrund anlegen, umbenennen und löschen. Überall sonst wählst du nur noch aus.',
+                  icon: Icons.photo_library_outlined,
+                  onPressed: () => showImageLibrary(context, manage: true),
+                ),
+                const PhoneImagesTile(),
+                SettingsSubtitle(subtitle: 'Schreiben', icon: Icons.edit_outlined),
                 SettingsSwitch(
                   title: t.settings.prefLabels.preferGreyscale,
                   subtitle: t.settings.prefDescriptions.preferGreyscale,
@@ -777,8 +824,37 @@ class _SettingsPageState extends State<SettingsPage> {
                     );
                   },
                 ),
-
-                SettingsSubtitle(subtitle: t.settings.prefCategories.editor),
+                SettingsSwitch(
+                  title: t.settings.prefLabels.autoStraightenLines,
+                  subtitle: t.settings.prefDescriptions.autoStraightenLines,
+                  icon: Icons.straighten,
+                  pref: stows.autoStraightenLines,
+                ),
+                SettingsSelection(
+                  title: t.settings.prefLabels.shapeRecognitionDelay,
+                  subtitle: t.settings.prefDescriptions.shapeRecognitionDelay,
+                  icon: FontAwesomeIcons.shapes,
+                  pref: stows.shapeRecognitionDelay,
+                  options: [
+                    const ToggleButtonsOption(500, Text('0.5s')),
+                    const ToggleButtonsOption(1000, Text('1s')),
+                    ToggleButtonsOption(
+                      -1,
+                      Text(t.settings.shapeRecognitionDisabled),
+                    ),
+                  ],
+                  afterChange: (ms) {
+                    ShapePen.debounceDuration = ShapePen.getDebounceFromPref();
+                  },
+                ),
+                SettingsButton(
+                  title: 'Texte für Textbänder',
+                  subtitle: 'Bis zu 5 eigene Texte für Klebebänder',
+                  icon: Icons.label_outline,
+                  onPressed: () => showTapeTextDialog(context),
+                ),
+                const SpeechSettingsTile(),
+                SettingsSubtitle(subtitle: 'Editor', icon: Icons.description_outlined),
                 SettingsSelection(
                   title: t.settings.prefLabels.editorToolbarAlignment,
                   subtitle:
@@ -857,7 +933,32 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.numbers,
                   pref: stows.printPageIndicators,
                 ),
-                SettingsSubtitle(subtitle: 'Internet, Browser und KI'),
+                SettingsSelection(
+                  title: t.settings.prefLabels.autosave,
+                  subtitle: t.settings.prefDescriptions.autosave,
+                  icon: Icons.save,
+                  pref: stows.autosaveDelay,
+                  options: [
+                    const ToggleButtonsOption(5000, Text('5s')),
+                    const ToggleButtonsOption(10000, Text('10s')),
+                    ToggleButtonsOption(-1, Text(t.settings.autosaveDisabled)),
+                  ],
+                ),
+                SettingsSelection(
+                  title: t.settings.prefLabels.maxImageSize,
+                  subtitle: t.settings.prefDescriptions.maxImageSize,
+                  icon: Icons.photo_size_select_large,
+                  pref: stows.maxImageSize,
+                  options: const <ToggleButtonsOption<double>>[
+                    ToggleButtonsOption(500, Text('500')),
+                    ToggleButtonsOption(1000, Text('1000')),
+                    ToggleButtonsOption(2000, Text('2000')),
+                  ],
+                ),
+                SettingsSubtitle(subtitle: 'Meldungen und Wetter', icon: Icons.notifications_outlined),
+                const NoticeSettingsTile(),
+                const WeatherSettingsTile(),
+                SettingsSubtitle(subtitle: 'Internet, Browser und KI', icon: Icons.language),
                 const AiSettingsTile(),
                 const TranslateSettingsTile(),
                 const LinkBrowserTile(),
@@ -875,66 +976,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: _chooseDownloadTarget,
                   ),
                 ),
-                SettingsSubtitle(subtitle: 'Widgets, Hinweise und Wetter'),
-                SettingsSwitch(
-                  title: 'Widget: Vorschau der Schnellnotiz',
-                  subtitle:
-                      'Zeigt die erste Seite der Notiz „Schnellnotiz“ im '
-                      'Widget auf dem Startbildschirm. Achtung: Die Vorschau '
-                      'liegt unverschlüsselt im privaten App-Speicher und ist '
-                      'auf dem Startbildschirm sichtbar. Ausschalten löscht sie.',
-                  icon: Icons.widgets_outlined,
-                  pref: stows.widgetPreview,
-                  afterChange: (enabled) {
-                    if (!enabled) unawaited(QuickNote.clearPreview());
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.sticky_note_2_outlined),
-                  title: const Text('Widget: Zettelfarbe'),
-                  subtitle: ValueListenableBuilder<int>(
-                    valueListenable: stows.widgetColor,
-                    builder: (context, selected, _) => Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Wrap(
-                        spacing: 10,
-                        children: [
-                          for (final c in const [
-                            0xFFFFF59D, // Gelb
-                            0xFFF8BBD0, // Rosa
-                            0xFFBBDEFB, // Blau
-                            0xFFC8E6C9, // Grün
-                            0xFFFFE0B2, // Orange
-                            0xFFFFFFFF, // Weiß
-                          ])
-                            GestureDetector(
-                              onTap: () {
-                                stows.widgetColor.value = c;
-                                unawaited(QuickNote.setColor(c));
-                              },
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: Color(c),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    width: selected == c ? 3 : 1,
-                                    color: selected == c
-                                        ? ColorScheme.of(context).primary
-                                        : Colors.black38,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const NoticeSettingsTile(),
-                const WeatherSettingsTile(),
-                SettingsSubtitle(subtitle: 'Kino'),
+                SettingsSubtitle(subtitle: 'Kino und Ablage', icon: Icons.movie_outlined),
                 SettingsButton(
                   title: 'Feder-Kino (nur dieses Gerät)',
                   subtitle:
@@ -963,10 +1005,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.tv,
                   pref: stows.kinoLiveOn,
                 ),
-                SettingsSubtitle(
-                  subtitle: t.settings.prefCategories.performance,
+                SettingsButton(
+                  key: const Key('settings-ablage'),
+                  title: 'Ablage',
+                  subtitle: 'Verschlüsselte Dokumentenablage: Speicherort wählen, Ordner importieren, prüfen.',
+                  icon: Icons.enhanced_encryption_outlined,
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AblagePage())),
                 ),
-
+                SettingsSubtitle(subtitle: 'System', icon: Icons.tune),
                 SettingsSwitch(
                   title: 'Leistungsanzeige',
                   subtitle:
@@ -974,45 +1020,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       'Ruckeln zu finden. Normalerweise aus.',
                   icon: Icons.speed,
                   pref: stows.showPerformanceOverlay,
-                ),
-                SettingsSelection(
-                  title: t.settings.prefLabels.maxImageSize,
-                  subtitle: t.settings.prefDescriptions.maxImageSize,
-                  icon: Icons.photo_size_select_large,
-                  pref: stows.maxImageSize,
-                  options: const <ToggleButtonsOption<double>>[
-                    ToggleButtonsOption(500, Text('500')),
-                    ToggleButtonsOption(1000, Text('1000')),
-                    ToggleButtonsOption(2000, Text('2000')),
-                  ],
-                ),
-                SettingsSelection(
-                  title: t.settings.prefLabels.autosave,
-                  subtitle: t.settings.prefDescriptions.autosave,
-                  icon: Icons.save,
-                  pref: stows.autosaveDelay,
-                  options: [
-                    const ToggleButtonsOption(5000, Text('5s')),
-                    const ToggleButtonsOption(10000, Text('10s')),
-                    ToggleButtonsOption(-1, Text(t.settings.autosaveDisabled)),
-                  ],
-                ),
-                SettingsSelection(
-                  title: t.settings.prefLabels.shapeRecognitionDelay,
-                  subtitle: t.settings.prefDescriptions.shapeRecognitionDelay,
-                  icon: FontAwesomeIcons.shapes,
-                  pref: stows.shapeRecognitionDelay,
-                  options: [
-                    const ToggleButtonsOption(500, Text('0.5s')),
-                    const ToggleButtonsOption(1000, Text('1s')),
-                    ToggleButtonsOption(
-                      -1,
-                      Text(t.settings.shapeRecognitionDisabled),
-                    ),
-                  ],
-                  afterChange: (ms) {
-                    ShapePen.debounceDuration = ShapePen.getDebounceFromPref();
-                  },
                 ),
                 SettingsSwitch(
                   title: 'Suchindex im Hintergrund pflegen',
@@ -1022,19 +1029,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.manage_search,
                   pref: stows.searchBackgroundIndex,
                 ),
-                SettingsSwitch(
-                  title: t.settings.prefLabels.autoStraightenLines,
-                  subtitle: t.settings.prefDescriptions.autoStraightenLines,
-                  icon: Icons.straighten,
-                  pref: stows.autoStraightenLines,
-                ),
-                SettingsButton(
-                  title: 'Texte für Textbänder',
-                  subtitle: 'Bis zu 5 eigene Texte für Klebebänder',
-                  icon: Icons.label_outline,
-                  onPressed: () => showTapeTextDialog(context),
-                ),
-                SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
                 if (isSentryAvailable) const SettingsSentryConsent(),
                 if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
                   SettingsButton(
@@ -1060,11 +1054,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.receipt_long,
                   onPressed: () => context.push(RoutePaths.logs),
                 ),
-                SettingsSubtitle(subtitle: 'Wächter'),
                 const WatchdogSettingsTile(),
-                SettingsSubtitle(subtitle: 'Über Feder'),
+                SettingsSubtitle(subtitle: 'Über Feder', icon: Icons.info_outline),
                 const AboutFeder(),
-              ],
+                ],
               ),
             ),
           ),

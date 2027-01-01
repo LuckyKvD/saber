@@ -30,10 +30,15 @@ abstract class SettingsSearch {
 /// (alles funktioniert wie sonst); beim Suchen werden nur die passenden Einträge und ihre
 /// Abschnittsüberschriften gezeigt. Die Texte werden aus dem Widget-Baum gelesen, es muss also
 /// nichts von Hand eingetragen werden.
+///
+/// Mit [menu] stehen ohne Suche nur die Abschnitte als Menüpunkte da; ein Tipp öffnet den Abschnitt.
+/// [status] bleibt immer oben sichtbar.
 class SettingsSearchBody extends StatefulWidget {
-  const SettingsSearchBody({super.key, required this.children});
+  const SettingsSearchBody({super.key, required this.children, this.status = const [], this.menu = false});
 
   final List<Widget> children;
+  final List<Widget> status;
+  final bool menu;
 
   @override
   State<SettingsSearchBody> createState() => _SettingsSearchBodyState();
@@ -45,6 +50,31 @@ class _SettingsSearchBodyState extends State<SettingsSearchBody> {
 
   /// `null`: alles zeigen.
   Set<int>? _visible;
+
+  /// Geöffneter Menüpunkt (Abschnittsname); `null`: das Menü selbst.
+  String? _section;
+
+  void _open(String? section) {
+    setState(() => _section = section);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.maybeOf(context)?.position.jumpTo(0);
+    });
+  }
+
+  /// Einträge des geöffneten Menüpunkts.
+  Set<int> _sectionEntries() {
+    final result = <int>{};
+    var inside = false;
+    for (var i = 0; i < widget.children.length; i++) {
+      final c = widget.children[i];
+      if (c is SettingsSubtitle) {
+        inside = c.subtitle == _section;
+      } else if (inside) {
+        result.add(i);
+      }
+    }
+    return result;
+  }
 
   @override
   void dispose() {
@@ -104,9 +134,12 @@ class _SettingsSearchBodyState extends State<SettingsSearchBody> {
 
   @override
   Widget build(BuildContext context) {
-    final vis = _visible;
-    final none = vis != null && vis.where((i) => widget.children[i] is! SettingsSubtitle).isEmpty;
-    return Column(
+    final searching = _visible != null;
+    final showMenu = widget.menu && !searching && _section == null;
+    final inSection = widget.menu && !searching && _section != null;
+    final vis = _visible ?? (showMenu ? const <int>{} : (inSection ? _sectionEntries() : null));
+    final none = searching && vis!.where((i) => widget.children[i] is! SettingsSubtitle).isEmpty;
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -135,11 +168,30 @@ class _SettingsSearchBodyState extends State<SettingsSearchBody> {
             ),
           ),
         ),
+        ...widget.status,
+        if (widget.status.isNotEmpty) const Divider(height: 1),
+        if (showMenu)
+          for (final c in widget.children)
+            if (c is SettingsSubtitle)
+              ListTile(
+                key: Key('settings-menu-${c.subtitle}'),
+                leading: Icon(c.icon ?? Icons.settings_outlined),
+                title: Text(c.subtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(c.subtitle),
+              ),
+        if (inSection)
+          ListTile(
+            key: const Key('settings-menu-back'),
+            leading: const Icon(Icons.arrow_back),
+            title: Text(_section!, style: Theme.of(context).textTheme.titleMedium),
+            onTap: () => _open(null),
+          ),
         if (none)
           const Padding(
             key: Key('settings-search-empty'),
             padding: EdgeInsets.all(24),
-            child: Text('Nichts gefunden. Versuche ein anderes Wort.'),
+            child: Text('Nichts Weiteres gefunden. Versuche ein anderes Wort.'),
           ),
         for (var i = 0; i < widget.children.length; i++)
           _Entry(
@@ -149,6 +201,15 @@ class _SettingsSearchBodyState extends State<SettingsSearchBody> {
             child: widget.children[i],
           ),
       ],
+    );
+    if (!widget.menu) return column;
+    // Die Zurück-Taste führt erst aus dem Menüpunkt ins Menü.
+    return PopScope(
+      canPop: _section == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _open(null);
+      },
+      child: column,
     );
   }
 }
