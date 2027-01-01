@@ -161,6 +161,7 @@ class PyEnemy {
     PyEnemyKind.meteor => 24,
     PyEnemyKind.mine => 18,
     PyEnemyKind.satellite => 12,
+    PyEnemyKind.boss => 30,
   };
 
   int get points => switch (kind) {
@@ -922,6 +923,8 @@ class PyGame {
           enemies.add(PyEnemy(PyEnemyKind.mine, PyConst.w + 10, s.y, 0));
         case PyEnemyKind.satellite:
           enemies.add(PyEnemy(PyEnemyKind.satellite, PyConst.w + 14, s.y, -42)..power = s.power);
+        case PyEnemyKind.boss:
+          break; // erscheint am Abschnittsende, nicht aus der Karte
       }
     }
     final shipCy = shipY + PyConst.shipH / 2;
