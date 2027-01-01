@@ -15,6 +15,7 @@ import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/data/kino/mediathek_thumb.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
+import 'package:saber/pages/kino/recommend_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
 
@@ -209,14 +210,22 @@ class _MediathekTabState extends State<_MediathekTab> {
     return Column(
       children: [
         if (_loading) const LinearProgressIndicator(),
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            key: const Key('mt-favs'),
-            tooltip: _favs ? 'Suche anzeigen' : 'Merkliste anzeigen',
-            icon: Icon(_favs ? Icons.star : Icons.star_border),
-            onPressed: () => setState(() => _favs = !_favs),
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton.icon(
+              key: const Key('mt-recommend'),
+              icon: const Icon(Icons.thumb_up_outlined),
+              label: const Text('Empfehlungen'),
+              onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RecommendPage()))),
+            ),
+            IconButton(
+              key: const Key('mt-favs'),
+              tooltip: _favs ? 'Suche anzeigen' : 'Merkliste anzeigen',
+              icon: Icon(_favs ? Icons.star : Icons.star_border),
+              onPressed: () => setState(() => _favs = !_favs),
+            ),
+          ],
         ),
         Expanded(
           child: Column(

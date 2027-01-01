@@ -8,7 +8,7 @@ import 'package:saber/data/kino/tmdb.dart';
 typedef RatingQuery = ({String title, bool tv});
 
 /// Wertung eines Films oder einer Serie.
-typedef TvRating = ({double rating, int votes, bool tv});
+typedef TvRating = ({double rating, int votes, bool tv, List<int> genres});
 
 /// Wertungen zu Filmen und Serien aus Mediathek und Live-TV. Eine falsche Wertung wäre schlechter als
 /// keine: Es zählt nur ein Treffer mit gleichem Titel und genug Stimmen.
@@ -57,7 +57,7 @@ class TvRatings {
       if (_norm(h.title) != t || h.votes < minVotes || h.rating <= 0) continue;
       if (best == null || h.votes > best.votes) best = h;
     }
-    return best == null ? null : (rating: best.rating, votes: best.votes, tv: q.tv);
+    return best == null ? null : (rating: best.rating, votes: best.votes, tv: q.tv, genres: best.genreIds);
   }
 
   /// Wertung zu [q] mit dem TMDB-Schlüssel [key]; merkt sich das Ergebnis bis zum Neustart.

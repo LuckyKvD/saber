@@ -2996,3 +2996,8 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Dock unten: Nadel, „Nicht stören“ und Figuren stehen klein und fest unten links. Feders Knöpfe in der oberen Reihe sind etwas kleiner und passen auch auf kleinen Tablets in eine Reihe.
 - Mediathek und Live: Wertungen von TMDB bei Spielfilmen und Serien. Gezeigt wird nur ein Treffer mit gleichem Titel und mindestens zehn Stimmen; gesucht wird mit dem TMDB-Schlüssel aus „Kino“. Nachrichten, Dokus und Shows bleiben ohne Wertung.
+
+## 2.24.0
+
+- Mediathek, Knopf „Empfehlungen“: Filme und Serien, sortiert nach den Genres der eigenen Sammlung (Favoriten, eigene Sterne, Gesehenes) und der TMDB-Wertung. Berechnet auf dem Gerät; Titel aus der Sammlung und Gesehenes fehlen.
+- KI nur auf Knopfdruck und nach Rückfrage: Sie bekommt Lieblingsgenres, bis zu zehn Lieblingstitel und die Vorschläge.
