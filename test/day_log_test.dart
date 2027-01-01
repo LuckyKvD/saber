@@ -40,6 +40,12 @@ void main() {
 
   test('Gefeiert wird gestern alles und heute nur Echtes, jeweils einmal', () {
     final now = DateTime(2030, 3, 10);
+    final logs = {DateTime(2030, 3, 1): DayLog(trophies: ['goal']), DateTime(2030, 3, 5): DayLog(trophies: ['goal'])};
+    final goal = logs[DateTime(2030, 3, 1)]!.awarded.single;
+    expect(timesReached(logs, goal, DateTime(2030, 3, 5)), 2);
+    expect(timesReached(logs, goal, DateTime(2030, 3, 2)), 1);
+    expect(timesText(1), 'Zum ersten Mal erreicht');
+    expect(timesText(3), 'Zum 3. Mal erreicht');
     final open = openTrophies(DayLog(trophies: ['dabei']), DayLog(trophies: ['dabei']), now, {});
     expect(open.single.$1, DateTime(2030, 3, 9));
     expect(openTrophies(DayLog(trophies: ['dabei']), null, now, {'2030-03-09:dabei'}), isEmpty);

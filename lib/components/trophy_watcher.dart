@@ -21,6 +21,14 @@ List<(DateTime, Trophy)> openTrophies(DayLog? yesterday, DayLog? today, DateTime
   return out;
 }
 
+/// Wie oft [t] bis einschließlich [day] erreicht wurde (Tage mit diesem Pokal).
+int timesReached(Map<DateTime, DayLog> logs, Trophy t, DateTime day) => [
+  for (final e in logs.entries)
+    if (!e.key.isAfter(day) && e.value.awarded.any((a) => a.id == t.id)) e.key,
+].length;
+
+String timesText(int times) => times <= 1 ? 'Zum ersten Mal erreicht' : 'Zum $times. Mal erreicht';
+
 /// Unsichtbar auf der Startseite: zeigt neue Pokale einmal mit einer kleinen Feier.
 class TrophyWatcher extends StatefulWidget {
   const TrophyWatcher({super.key});
@@ -60,7 +68,9 @@ class _TrophyWatcherState extends State<TrophyWatcher> {
       // Sofort merken, damit nichts zweimal aufgeht.
       final next = [...done, for (final (d, t) in open) '${moveDateKey(d)}:${t.id}'];
       stows.healthCelebrated.value = next.skip(next.length > 200 ? next.length - 200 : 0).join(',');
-      await showTrophies(context, open, now);
+      final logs = await DayLogs.all();
+      if (!mounted) return;
+      await showTrophies(context, open, now, logs);
     } finally {
       _open = false;
     }
@@ -70,7 +80,7 @@ class _TrophyWatcherState extends State<TrophyWatcher> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, DateTime now) => showDialog<void>(
+Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, DateTime now, [Map<DateTime, DayLog> logs = const {}]) => showDialog<void>(
   context: context,
   useRootNavigator: false,
   builder: (d) => AlertDialog(
@@ -93,6 +103,7 @@ Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, D
                     TrophyIcon(t.tier, shape: t.shape, size: 96),
                     Text('${t.title} · ${day.day == now.day ? 'heute' : 'gestern'}', style: Theme.of(d).textTheme.titleMedium),
                     Text(t.cheer, textAlign: TextAlign.center),
+                    Text(timesText(timesReached(logs, t, day)), style: Theme.of(d).textTheme.labelLarge),
                     TrophyButtons(t, day),
                   ],
                 ),

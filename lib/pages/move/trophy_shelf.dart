@@ -227,7 +227,7 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
     final open = days == null;
     final icon = TrophyIcon(t.tier, shape: t.shape, size: 48);
     // Neueste zuerst: das erste Datum ist das letzte Mal.
-    final when = open ? 'noch offen' : '${days.length > 1 ? '${days.length}× · zuletzt' : 'erreicht am'} ${days.first.day}.${days.first.month}.${days.first.year}';
+    final when = open ? 'noch offen' : '${days.length > 1 ? 'zuletzt' : 'erreicht am'} ${days.first.day}.${days.first.month}.${days.first.year}';
     return ListTile(
       key: Key('catalogue-${t.id}'),
       contentPadding: EdgeInsets.zero,
@@ -241,13 +241,29 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
       title: Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text('${gameNameOf(t.id) == null ? '' : '${gameNameOf(t.id)} · '}${const ['Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][t.tier.index]} · $how\n$when'),
       isThreeLine: true,
-      trailing: open ? const Icon(Icons.lock_outline) : const Icon(Icons.check_circle, color: Color(0xFF2F9E44)),
+      // Immer mit Zähler: wie oft schon erreicht.
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${days?.length ?? 0}×',
+            key: Key('catalogue-count-${t.id}'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(width: 8),
+          open ? const Icon(Icons.lock_outline) : const Icon(Icons.check_circle, color: Color(0xFF2F9E44)),
+        ],
+      ),
       onTap: open ? null : () => showTrophy(context, t, days.first),
     );
   }
 
   Widget _shelves(BuildContext context, BoxConstraints box) {
     final entries = _entries!;
+    final times = <String, int>{};
+    for (final e in entries) {
+      times[e.trophy.id] = (times[e.trophy.id] ?? 0) + 1;
+    }
     final columns = ((box.maxWidth - 24) / 116).floor().clamp(2, 8);
     final months = <(int, int), List<ShelfEntry>>{};
     for (final e in entries) {
@@ -279,14 +295,14 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 2),
           child: Text('${_months[m.key.$2 - 1]} ${m.key.$1}', style: Theme.of(context).textTheme.titleMedium),
         ),
-        for (var i = 0; i < m.value.length; i += columns) _board(context, m.value.skip(i).take(columns).toList(), columns),
+        for (var i = 0; i < m.value.length; i += columns) _board(context, m.value.skip(i).take(columns).toList(), columns, times),
       ],
     ];
     return ListView.builder(padding: const EdgeInsets.all(12), itemCount: rows.length, itemBuilder: (_, i) => rows[i]);
   }
 
   /// Ein Regalbrett: die Pokale stehen auf dem Holz, darunter die Schildchen.
-  Widget _board(BuildContext context, List<ShelfEntry> items, int columns) {
+  Widget _board(BuildContext context, List<ShelfEntry> items, int columns, Map<String, int> times) {
     final small = Theme.of(context).textTheme.bodySmall;
     Widget cell(Widget? child) => Expanded(child: child ?? const SizedBox.shrink());
     List<Widget> row(Widget Function(ShelfEntry) build) => [for (var i = 0; i < columns; i++) cell(i < items.length ? build(items[i]) : null)];
@@ -321,6 +337,7 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
                       Text(game, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: small?.copyWith(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
                     Text(e.trophy.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: small?.copyWith(fontWeight: FontWeight.w700)),
                     Text('${e.day.day}.${e.day.month}.${e.day.year}', style: small),
+                    Text('${times[e.trophy.id]}× erreicht', style: small?.copyWith(fontWeight: FontWeight.w700)),
                     if (e.place != null) Text('📍 ${e.place}', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: small),
                   ],
                 ),

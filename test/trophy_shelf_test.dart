@@ -70,4 +70,18 @@ void main() {
       File('build/summary/shelf.png').writeAsBytesSync(png!.buffer.asUint8List());
     });
   });
+
+  testWidgets('Regal und Übersicht zeigen, wie oft ein Pokal erreicht wurde', (t) async {
+    final twice = {
+      DateTime(2030, 5, 30): DayLog(trophies: ['goal']),
+      DateTime(2030, 6, 16): DayLog(trophies: ['goal']),
+    };
+    await t.pumpWidget(MaterialApp(home: TrophyShelfPage(load: () async => shelfEntries(twice))));
+    await t.pumpAndSettle();
+    expect(find.text('2× erreicht'), findsNWidgets(2));
+    await t.tap(find.text('Alle Erfolge'));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(find.byKey(const Key('catalogue-count-goal'))).data, '2×');
+    expect(t.widget<Text>(find.byKey(const Key('catalogue-count-walk'))).data, '0×');
+  });
 }

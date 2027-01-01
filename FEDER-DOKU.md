@@ -3007,3 +3007,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Tagebuch: Import eines Diarium-Exports (ZIP mit JSON und Medien) über „Import“ im Tagebuch. Text mit Formatierung, Fotos unverändert in der Fotoleiste, Videos, Tonaufnahmen, Ort und Temperaturen. Vorhandene Einträge werden nie überschrieben; der Import lässt sich anhalten und fortsetzen, auch auf ein Jahr begrenzen. PDF-Anhänge, Schlagwörter und Tracker werden nicht übernommen.
 - Tagebuch-Karte: nahe Einträge werden als Kreis mit Anzahl gebündelt; Antippen zoomt oder zeigt die Liste der Einträge.
 - Fotoleiste dekodiert Bilder nur in Anzeigegröße.
+- Pokale: Im Regal und unter „Alle Erfolge“ steht bei jedem Pokal, wie oft er erreicht wurde; die Glückwunsch-Meldung nennt die Zahl ebenfalls.
