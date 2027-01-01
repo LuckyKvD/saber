@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:abstract_sync/abstract_sync.dart';
-import 'package:collection/collection.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
@@ -12,6 +12,7 @@ import 'package:nextcloud/nextcloud.dart';
 import 'package:nextcloud/webdav.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
+import 'package:saber/data/nextcloud/path_index.dart';
 import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -36,6 +37,15 @@ class const SaberSyncInterface()
     for (var tries = 0; tries < 10 && remoteFiles.isEmpty; ++tries) {
       // Wait for [findRemoteChanges] to populate [remoteFiles]
       await Future.delayed(const Duration(milliseconds: 200));
+    }
+    // Feder: Eine laufende Serverliste abwarten (bei vielen Dateien dauert sie länger).
+    await _listing;
+    // Ist die Liste frisch und vollständig, gibt es fehlende Dateien auf dem Server nicht.
+    // Sonst würde für jede neue Datei einzeln nachgefragt (tausende Anfragen).
+    _trusted = null;
+    final listed = _listedAt;
+    if (listed != null && DateTime.now().difference(listed) < const Duration(minutes: 5)) {
+      _trusted = remoteFiles;
     }
 
     final syncFiles = <SaberSyncFile>[];
@@ -84,6 +94,7 @@ class const SaberSyncInterface()
         log.warning('Offene Löschung nicht vormerkbar: $e');
       }
     }
+    _trusted = null;
     return syncFiles;
   }
 
@@ -439,6 +450,14 @@ class const SaberSyncInterface()
   /// or incomplete if [findRemoteFiles] has not been called recently.
   static var remoteFiles = <WebDavFile>{};
 
+  static final _remoteIndex = PathIndex<WebDavFile>((f) => f.path.path);
+  static Future<void>? _listing;
+  static DateTime? _listedAt;
+  static Set<WebDavFile>? _trusted;
+
+  /// Die Serverliste eines großen Bestands braucht länger als eine einzelne Anfrage.
+  static const propfindTimeout = Duration(minutes: 5);
+
   /// A cache map to encrypt file paths.
   /// e.g. '/path/to/file.sbn2' -> 'L3BhdGgvdG8vZmlsZS5zYm4y'
   ///
@@ -456,14 +475,23 @@ class const SaberSyncInterface()
     _encryptMap.clear();
     _decryptMap.clear();
     remoteFiles = <WebDavFile>{};
+    _listedAt = null;
+    _trusted = null;
   }
 
-  static Future<Set<WebDavFile>> findRemoteFiles() async {
+  static Future<Set<WebDavFile>> findRemoteFiles() {
+    final done = Completer<void>();
+    _listing = done.future;
+    return _findRemoteFiles().whenComplete(done.complete);
+  }
+
+  static Future<Set<WebDavFile>> _findRemoteFiles() async {
     final client = SaberSyncInterface.client;
     if (client == null) return {};
+    _listedAt = null;
 
     try {
-      return await client.webdav
+      final files = await client.webdav
           .propfind(
             PathUri.parse(NextcloudClientExtension.appRootDirectoryPrefix),
             prop: const WebDavPropWithoutValues.fromBools(
@@ -471,7 +499,7 @@ class const SaberSyncInterface()
               davGetlastmodified: true,
             ),
           )
-          .timeout(listTimeout)
+          .timeout(propfindTimeout)
           .then(
             (multistatus) => multistatus
                 .toWebDavFiles()
@@ -483,6 +511,8 @@ class const SaberSyncInterface()
                 )
                 .toSet(),
           );
+      _listedAt = DateTime.now();
+      return files;
     } on DynamiteStatusCodeException catch (e, st) {
       if (e.statusCode == HttpStatus.notFound) {
         log.info('findRemoteFiles: Creating app directory', e, st);
@@ -623,16 +653,13 @@ class const SaberSyncInterface()
     String remotePath, {
     bool preferCache = true,
   }) async {
-    final cachedWebDavFile = remoteFiles.firstWhereOrNull(
-      (remoteFile) => remoteFile.path.path == remotePath,
-    );
+    final cachedWebDavFile = _remoteIndex.lookup(remoteFiles, remotePath);
     if (preferCache && cachedWebDavFile != null) return cachedWebDavFile;
+    if (preferCache && identical(remoteFiles, _trusted)) return null;
 
     final webDavFile = await _getWebDavFileUncached(remotePath);
     if (webDavFile != null) {
-      remoteFiles
-        ..remove(cachedWebDavFile)
-        ..add(webDavFile);
+      _remoteIndex.replace(remoteFiles, cachedWebDavFile, webDavFile);
     }
     return webDavFile ?? cachedWebDavFile;
   }
@@ -815,7 +842,22 @@ class KnownMtimes {
     if (_map.remove(relativePath) != null) _save();
   }
 
+  static Timer? _saveTimer;
+
+  /// Ab vielen Einträgen nicht mehr nach jeder Datei alles neu speichern.
+  static const throttleFrom = 2000;
+
   static void _save() {
+    if (_map.length < throttleFrom) {
+      _write();
+    } else {
+      _saveTimer ??= Timer(const Duration(seconds: 5), _write);
+    }
+  }
+
+  static void _write() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
     stows.fileSyncKnownMtimes.value = jsonEncode(_map);
   }
 
