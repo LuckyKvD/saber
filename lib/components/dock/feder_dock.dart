@@ -755,13 +755,14 @@ class DockBar extends StatelessWidget {
     FederDock.s = federButtonScale(media.size);
     if (side) return _sidePanel(context);
     final windows = FederDock.windowRow(media.size);
-    // Oben stehen Feders eigene Knöpfe, unten nur die eigenen Apps (zwei Seiten zum Wischen).
-    final perRow = DockApps.free(media.size.width, FederDock.cell, fixed: 0);
+    // Oben stehen Feders eigene Knöpfe, unten links fest die drei kleinen Schalter und daneben die
+    // eigenen Apps (zwei Seiten zum Wischen).
+    final perRow = DockApps.free(media.size.width - 3 * _cornerSlot, FederDock.cell, fixed: 0);
     final apps = DockApps.installed();
     final first = apps.take(perRow).toList();
     final max = 2 * perRow;
     final paged = perRow > 0 && apps.length >= perRow;
-    final more = paged ? apps.skip(perRow).take(perRow).toList() : const <LauncherApp>[];
+    final more = paged ? apps.skip(perRow).toList() : const <LauncherApp>[];
     final second = paged && FederDock.page.value == 1;
     final add = apps.length < max ? _addApp(context, max) : null;
     final addBelow = first.length < perRow;
@@ -773,6 +774,8 @@ class DockBar extends StatelessWidget {
       plus: !FederDock.largeScreen(media.size),
       split: true,
     );
+    // Feders Knöpfe schrumpfen lieber etwas, als zur Seite zu rutschen; erst bei sehr vielen wird gewischt.
+    final topFits = arranged.top.length * FederDock.cell * _topScale * 0.8 <= media.size.width - 16;
     Widget row(List<Widget> children) => SizedBox(
       height: FederDock.cell,
       child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: children)),
@@ -788,8 +791,7 @@ class DockBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Passen nicht alle Knöpfe nebeneinander, wird diese Reihe zur Seite gewischt.
-          if (arranged.top.length <= perRow)
+          if (topFits)
             row(arranged.top)
           else
             SizedBox(
@@ -800,22 +802,67 @@ class DockBar extends StatelessWidget {
                 child: Row(children: arranged.top),
               ),
             ),
-          if (paged)
-            _pages(
-              context,
-              second
-                  ? row([for (final a in more) _moreApp(context, a), if (more.length < perRow) _addApp(context, max)])
-                  : row([...arranged.bottom, if (add != null && addBelow) add]),
-              second ? 1 : 0,
-            )
-          else
-            row([...arranged.bottom, if (add != null && addBelow) add]),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _corner(context),
+              Expanded(
+                child: paged
+                    ? _pages(
+                        context,
+                        second
+                            ? row([for (final a in more) _moreApp(context, a), if (more.length < perRow) _addApp(context, max)])
+                            : row([...arranged.bottom, if (add != null && addBelow) add]),
+                        second ? 1 : 0,
+                      )
+                    : row([...arranged.bottom, if (add != null && addBelow) add]),
+              ),
+            ],
+          ),
         ],
       ),
     );
     return Material(
       type: MaterialType.transparency,
       child: docked ? panel : Center(heightFactor: 1, child: panel),
+    );
+  }
+
+  /// Feders Knöpfe in der oberen Reihe sind etwas kleiner als die App-Symbole.
+  static const _topScale = 0.84;
+
+  /// Breite eines der drei kleinen Schalter unten links.
+  static double get _cornerSlot => 27 * FederDock.s;
+
+  /// Unten links, fest an seinem Platz: Nadel, „Nicht stören“ und die laufenden Figuren.
+  Widget _corner(BuildContext context) {
+    Widget small(Widget child) => SizedBox(
+      width: _cornerSlot,
+      height: FederDock.cell,
+      child: FittedBox(child: child),
+    );
+    return Row(
+      key: const Key('dock-corner'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        small(_pin(context)),
+        small(_dnd(context)),
+        small(GestureDetector(onLongPress: () => _figureSettings(context), child: _figures(context))),
+      ],
+    );
+  }
+
+  void _figureSettings(BuildContext context) {
+    if (!FederDock.pinned) FederDock._open.value = false;
+    unawaited(
+      showModalBottomSheet<void>(
+        useRootNavigator: false,
+        context: FederDock._ctx ?? context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        constraints: const BoxConstraints(maxWidth: 420),
+        builder: (c) => const SafeArea(child: SingleChildScrollView(child: DragonSettingsTile())),
+      ),
     );
   }
 
@@ -970,13 +1017,14 @@ class DockBar extends StatelessWidget {
     final buttons = <String, Widget>{
       if (windows)
         for (final n in applyOrder(byName.keys.toList(), stows.dockWindowOrder.value)) 'win:$n': _window(context, byName[n]!),
-      'pin': _pin(context),
-      'dnd': _dnd(context),
+      // Beim Dock unten stehen Nadel, „Nicht stören“ und Figuren fest in der Ecke.
+      if (!split) 'pin': _pin(context),
+      if (!split) 'dnd': _dnd(context),
       'apps': _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), badge: true),
       'camera': _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
       'voice': _mic(context),
       'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
-      'figures': _figures(context),
+      if (!split) 'figures': _figures(context),
       if (plus && byName.isNotEmpty) 'plus': _plus(context),
       for (final a in apps) 'app:${a.key}': _app(context, a),
     };
@@ -990,33 +1038,21 @@ class DockBar extends StatelessWidget {
         closeBar();
         unawaited(showVoiceSheet(FederDock._ctx ?? context));
       },
-      'figures': () {
-        closeBar();
-        unawaited(
-          showModalBottomSheet<void>(
-            useRootNavigator: false,
-            context: FederDock._ctx ?? context,
-            showDragHandle: true,
-            isScrollControlled: true,
-            constraints: const BoxConstraints(maxWidth: 420),
-            builder: (c) => const SafeArea(child: SingleChildScrollView(child: DragonSettingsTile())),
-          ),
-        );
-      },
+      'figures': () => _figureSettings(context),
     };
     final order = applyOrder(buttons.keys.toList(), stows.dockOrder.value);
     final slots = [
       for (final k in order)
         SizedBox(
           key: ValueKey('dock-slot-$k'),
-          width: FederDock.cell,
+          width: split && !k.startsWith('app:') ? FederDock.cell * _topScale : FederDock.cell,
           height: FederDock.cell,
           child: DragReorder(
             group: 'dock',
             id: k,
             onStill: still[k],
             onMove: (from, to) => stows.dockOrder.value = jsonEncode(moveId(order, from, to)),
-            child: buttons[k]!,
+            child: split && !k.startsWith('app:') ? FittedBox(child: buttons[k]!) : buttons[k]!,
           ),
         ),
     ];

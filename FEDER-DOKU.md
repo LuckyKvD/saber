@@ -2991,3 +2991,8 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Tagebuch: Der Monat erscheint sofort; Orte, Videos und Fotos werden nachgeladen. Ein Tag mit Eintrag wirkt nicht mehr leer.
 - Dock unten: oben Feders eigene Knöpfe (bei Platzmangel zur Seite wischbar), unten nur die eigenen Apps mit zweiter Seite.
 - Bauserver: Flutter-Pakete und Gradle werden zwischengespeichert (je Zweig; der erste Lauf füllt den Speicher).
+
+## 2.23.0
+
+- Dock unten: Nadel, „Nicht stören“ und Figuren stehen klein und fest unten links. Feders Knöpfe in der oberen Reihe sind etwas kleiner und passen auch auf kleinen Tablets in eine Reihe.
+- Mediathek und Live: Wertungen von TMDB bei Spielfilmen und Serien. Gezeigt wird nur ein Treffer mit gleichem Titel und mindestens zehn Stimmen; gesucht wird mit dem TMDB-Schlüssel aus „Kino“. Nachrichten, Dokus und Shows bleiben ohne Wertung.

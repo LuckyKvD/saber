@@ -270,7 +270,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Dock unten: Nadel und Fenster-Knöpfe lassen sich umordnen', (tester) async {
+  testWidgets('Dock unten: Schalter unten links, Fenster-Knöpfe lassen sich umordnen', (tester) async {
     screen(tester, const Size(600, 960));
     stows.dockBottom.value = true;
     addTearDown(() => stows.dockOrder.value = '');
@@ -278,15 +278,24 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
     final top = tester.getCenter(find.byKey(const Key('dock-window-mail'))).dy;
-    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, moreOrLessEquals(top));
-    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-pin'))));
+    // Nadel, „Nicht stören“ und Figuren: unten links nebeneinander.
+    var left = 0.0;
+    for (final k in ['dock-pin', 'dock-dnd', 'dock-figures']) {
+      final c = tester.getCenter(find.byKey(Key(k)));
+      expect(c.dy, greaterThan(top));
+      expect(c.dx, greaterThan(left));
+      expect(c.dx, lessThan(150));
+      left = c.dx;
+    }
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-camera'))));
     await tester.pump(const Duration(milliseconds: 700));
     await g.moveTo(tester.getCenter(find.byKey(const Key('dock-window-mail'))));
     await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
-    expect(tester.getCenter(find.byKey(const Key('dock-pin'))).dy, moreOrLessEquals(top));
+    expect(tester.getCenter(find.byKey(const Key('dock-camera'))).dy, moreOrLessEquals(top));
     expect(stows.dockOrder.value, contains('win:mail'));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Großes Gerät: die Fenster-Knöpfe stehen fest im Dock, ohne Plus', (tester) async {

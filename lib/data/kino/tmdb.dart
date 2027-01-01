@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 
 /// Treffer der TMDB-Suche (Film oder Serie).
 class TmdbHit {
-  const TmdbHit({required this.id, required this.isTv, required this.title, required this.year, required this.posterPath, required this.overview});
+  const TmdbHit({required this.id, required this.isTv, required this.title, required this.year, required this.posterPath, required this.overview, this.rating = 0, this.votes = 0});
 
   final int id;
   final bool isTv;
@@ -12,6 +12,10 @@ class TmdbHit {
   final int? year;
   final String? posterPath;
   final String overview;
+
+  /// Wertung von 0 bis 10 und Zahl der Stimmen.
+  final double rating;
+  final int votes;
 }
 
 /// Gespeicherte Metadaten eines Films oder einer Serie.
@@ -121,6 +125,8 @@ class Tmdb {
           year: _year(tv ? e['first_air_date'] : e['release_date']),
           posterPath: e['poster_path'] as String?,
           overview: (e['overview'] as String?) ?? '',
+          rating: ((e['vote_average'] as num?) ?? 0).toDouble(),
+          votes: ((e['vote_count'] as num?) ?? 0).toInt(),
         ),
     ];
   }

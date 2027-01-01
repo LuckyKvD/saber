@@ -1,3 +1,4 @@
+import 'package:saber/components/kino/tv_rating_chip.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -16,6 +17,25 @@ import 'package:saber/data/kino/mediathek_thumb.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
+
+/// Lädt die Kino-Bibliothek (dort liegt der TMDB-Schlüssel); ohne Speicher (Tests) bleibt er leer.
+Future<void> _loadLibrary(KinoLibrary lib) async {
+  try {
+    await lib.load();
+  } on Object {
+    // Dann gibt es keine Wertungen.
+  }
+}
+
+/// Die laufende Sendung als Beitrag, damit dieselbe Schätzung (Spielfilm, Serie) greift.
+MediathekItem _asItem(NowShow n) => MediathekItem(
+  id: 'live',
+  channel: '',
+  topic: n.title,
+  title: n.subtitle.isEmpty ? n.title : n.subtitle,
+  description: n.description,
+  duration: n.end.difference(n.start).inSeconds,
+);
 
 /// Mediathek und Live-TV der öffentlich-rechtlichen Sender. Welche Reiter es gibt, bestimmen die
 /// Schalter in den Einstellungen ([showMediathek], [showLive]). Alles läuft im Kino-Player (nur Streaming).
@@ -81,6 +101,7 @@ class _MediathekTabState extends State<_MediathekTab> {
     lib.addListener(_changed);
     saver.addListener(_changed);
     unawaited(saver.load());
+    unawaited(_loadLibrary(lib));
     unawaited(_load(reset: true));
   }
 
@@ -262,7 +283,9 @@ class _MediathekTabState extends State<_MediathekTab> {
               _favs
                   ? '${shown.length} gemerkt. '
                   : 'Beiträge der öffentlich-rechtlichen Sender, gefunden über die Community-Suche MediathekViewWeb (kein Angebot der Sender). Nur Streaming; Altersfreigaben der Sender-Apps gelten hier nicht. '
-                      'Die „Art“ (Spielfilm, Serie, Doku …) wird nur aus Länge und Titelwörtern geschätzt und kann danebenliegen.',
+                      'Die „Art“ (Spielfilm, Serie, Doku …) wird nur aus Länge und Titelwörtern geschätzt und kann danebenliegen. '
+                      'Wertungen (★) stammen von TMDB und brauchen den TMDB-Schlüssel aus „Kino“; dafür wird der Titel dorthin geschickt. '
+                      'This product uses the TMDB API but is not endorsed or certified by TMDB.',
               key: const Key('mt-note'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -365,7 +388,13 @@ class _MediathekTabState extends State<_MediathekTab> {
           onTap: () => unawaited(_play(i)),
           leading: _Thumb(item: i, watched: p.watched),
           title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([i.subtitle, if (i.timestamp * 1000 > DateTime.now().millisecondsSinceEpoch) 'TV-Termin ${_date(i.timestamp)}' else _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text([i.subtitle, if (i.timestamp * 1000 > DateTime.now().millisecondsSinceEpoch) 'TV-Termin ${_date(i.timestamp)}' else _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
+              TvRatingLine(item: i),
+            ],
+          ),
           isThreeLine: i.description.isNotEmpty,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -493,6 +522,7 @@ class _LivePanelState extends State<LivePanel> {
     super.initState();
     _epg.addListener(_epgChanged);
     _epg.start(_names);
+    unawaited(_loadLibrary(KinoLibrary.instance));
   }
 
   @override
@@ -610,6 +640,7 @@ class _LivePanelState extends State<LivePanel> {
         Text('Jetzt: ${n.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
         if (n.subtitle.isNotEmpty) Text(n.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
         Text(n.span, style: const TextStyle(fontSize: 11)),
+        TvRatingLine(item: _asItem(n)),
         const SizedBox(height: 2),
         LinearProgressIndicator(value: n.progress(now), minHeight: 3),
       ],
@@ -630,7 +661,8 @@ class _LivePanelState extends State<LivePanel> {
             child: Text(
               'Live-Streams der öffentlich-rechtlichen Sender, wie ihre Server sie ausliefern (kein offizielles Angebot für Dritt-Apps; '
               'viele nur aus Deutschland). Die Sender ändern ihre Adressen gelegentlich: Läuft einer nicht, über das Stift-Symbol die '
-              'Adresse ändern. Alles ist änderbar und löschbar. Nur Streaming, ohne Aufnahme und ohne Zurückspulen.',
+              'Adresse ändern. Alles ist änderbar und löschbar. Nur Streaming, ohne Aufnahme und ohne Zurückspulen. '
+              'Wertungen (★) bei Filmen und Serien stammen von TMDB (Schlüssel aus „Kino“).',
               key: const Key('live-note'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
