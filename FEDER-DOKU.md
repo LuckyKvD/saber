@@ -3001,3 +3001,5 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Mediathek, Knopf „Empfehlungen“: Filme und Serien, sortiert nach den Genres der eigenen Sammlung (Favoriten, eigene Sterne, Gesehenes) und der TMDB-Wertung. Berechnet auf dem Gerät; Titel aus der Sammlung und Gesehenes fehlen.
 - KI nur auf Knopfdruck und nach Rückfrage: Sie bekommt Lieblingsgenres, bis zu zehn Lieblingstitel und die Vorschläge.
+- Mediathek, Knopf „Programm“: Übersicht nach Sendern für sieben Tage (Alles, ab 20 Uhr, Spielfilme mit Wertung). Feder bringt **keine Programmquelle** mit: Adressen von XMLTV-Dateien (nur https, auch .gz) oder eine Datei trägt man selbst ein; ob die Quelle genutzt werden darf, klärt man selbst. Neu geladen wird beim Öffnen, wenn der Stand älter als zwölf Stunden ist.
+- Liegt ein Programm vor, schlagen die Empfehlungen auch Spielfilme aus dem Fernsehen der nächsten Tage vor.

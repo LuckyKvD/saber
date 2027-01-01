@@ -7,6 +7,7 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/kino/recommend.dart';
 import 'package:saber/data/kino/tv_ratings.dart';
+import 'package:saber/data/kino/xmltv_store.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 /// Empfehlungen aus der Mediathek nach dem eigenen Geschmack.
@@ -85,6 +86,21 @@ class _RecommendPageState extends State<RecommendPage> {
         failed++;
       }
     }
+    // Spielfilme der nächsten Tage aus der eigenen Programmquelle, falls eine eingetragen ist.
+    if (widget.searcher == null) {
+      try {
+        final store = XmltvStore.instance;
+        await store.load();
+        final program = await store.program();
+        final now = DateTime.now();
+        items.insertAll(0, [
+          for (final s in program.shows)
+            if (s.isFilm && s.start.isAfter(now)) s.toItem(program.nameOf(s.channel)),
+        ].take(40));
+      } on Object {
+        // Dann nur die Mediathek.
+      }
+    }
     final candidates = Recommender.candidates(
       items,
       owned: {for (final o in owned) o.title},
@@ -138,6 +154,12 @@ class _RecommendPageState extends State<RecommendPage> {
     }
   }
 
+  static String _when(int seconds) {
+    final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    String t(int n) => n.toString().padLeft(2, '0');
+    return '${const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][d.weekday - 1]} ${d.day}.${d.month}. ${t(d.hour)}:${t(d.minute)}';
+  }
+
   Future<void> _play(MediathekItem i) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KinoPlayerPage(file: i.toFile(), title: i.title, overview: i.description)));
   }
@@ -174,16 +196,16 @@ class _RecommendPageState extends State<RecommendPage> {
                 for (final r in _list)
                   ListTile(
                     key: Key('rec-${r.item.id}'),
-                    onTap: () => unawaited(_play(r.item)),
+                    onTap: r.item.playable ? () => unawaited(_play(r.item)) : null,
                     title: Text(r.item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(r.item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(r.item.playable ? r.item.subtitle : 'Im TV: ${_when(r.item.timestamp)} · ${r.item.channel}', maxLines: 1, overflow: TextOverflow.ellipsis),
                         Text([TvRatings.label(r.rating), if (r.matching.isNotEmpty) 'passt: ${r.matching.join(', ')}' else r.genres.join(', ')].join(' · '), style: small),
                       ],
                     ),
-                    trailing: IconButton(
+                    trailing: !r.item.playable ? null : IconButton(
                       tooltip: MediathekFavs.contains(r.item) ? 'Aus Merkliste entfernen' : 'Merken',
                       icon: Icon(MediathekFavs.contains(r.item) ? Icons.star : Icons.star_border),
                       onPressed: () => setState(() => MediathekFavs.toggle(r.item)),
