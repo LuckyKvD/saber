@@ -16,7 +16,6 @@ import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/data/kino/mediathek_thumb.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 import 'package:saber/pages/kino/recommend_page.dart';
-import 'package:saber/pages/kino/program_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
 
@@ -211,16 +210,9 @@ class _MediathekTabState extends State<_MediathekTab> {
     return Column(
       children: [
         if (_loading) const LinearProgressIndicator(),
-        Wrap(
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton.icon(
-              key: const Key('mt-program'),
-              icon: const Icon(Icons.calendar_view_day_outlined),
-              label: const Text('Programm'),
-              onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProgramPage()))),
-            ),
             TextButton.icon(
               key: const Key('mt-recommend'),
               icon: const Icon(Icons.thumb_up_outlined),
