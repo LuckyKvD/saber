@@ -13,31 +13,41 @@ abstract class FlightPath {
     return 2 * _earthKm * asin(min(1, sqrt(h)));
   }
 
-  /// Punkte auf dem Bogen von [a] nach [b]; die Länge läuft ohne Sprung an der Datumsgrenze weiter.
-  static List<(double, double)> arc((double, double) a, (double, double) b, {int steps = 48}) {
-    final d = km(a, b) / _earthKm;
-    if (d < 1e-6 || d > pi - 1e-3) return [a, b];
-    final la1 = _rad(a.$1), lo1 = _rad(a.$2), la2 = _rad(b.$1), lo2 = _rad(b.$2);
-    final out = <(double, double)>[];
-    var last = a.$2;
-    for (var i = 0; i <= steps; i++) {
-      final f = i / steps;
-      final p = sin((1 - f) * d) / sin(d), q = sin(f * d) / sin(d);
-      final x = p * cos(la1) * cos(lo1) + q * cos(la2) * cos(lo2);
-      final y = p * cos(la1) * sin(lo1) + q * cos(la2) * sin(lo2);
-      final z = p * sin(la1) + q * sin(la2);
-      var lon = _deg(atan2(y, x));
-      while (lon - last > 180) {
-        lon -= 360;
-      }
-      while (lon - last < -180) {
-        lon += 360;
-      }
-      last = lon;
-      out.add((_deg(atan2(z, sqrt(x * x + y * y))), lon));
+  /// Punkte für die gezeichnete Linie: ein deutlicher Bogen von [a] nach [b], auf der
+  /// Karte (Mercator) immer nach oben gewölbt, auch bei kurzen Strecken. Nur Zeichnung,
+  /// die Entfernung kommt aus [km]. Die Länge läuft ohne Sprung an der Datumsgrenze weiter.
+  static List<(double, double)> bow((double, double) a, (double, double) b, {int steps = 48, double bulge = 0.22}) {
+    final x1 = a.$2, y1 = _mercator(a.$1);
+    var dx = b.$2 - x1;
+    while (dx > 180) {
+      dx -= 360;
     }
-    return out;
+    while (dx < -180) {
+      dx += 360;
+    }
+    final dy = _mercator(b.$1) - y1;
+    // Senkrecht zur Strecke, nach Norden (bei Nord-Süd-Strecken nach Westen).
+    var nx = -dy, ny = dx;
+    if (ny < 0 || (ny == 0 && nx > 0)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    // Stützpunkt der Bezierkurve: doppelt so weit wie die gewünschte Wölbung.
+    final cx = x1 + dx / 2 + nx * bulge * 2, cy = y1 + dy / 2 + ny * bulge * 2;
+    return [
+      for (var i = 0; i <= steps; i++)
+        () {
+          final t = i / steps, u = 1 - t;
+          final x = u * u * x1 + 2 * u * t * cx + t * t * (x1 + dx);
+          final y = u * u * y1 + 2 * u * t * cy + t * t * (y1 + dy);
+          return (_latitude(y).clamp(-85.0, 85.0), x);
+        }(),
+    ];
   }
+
+  /// Breite als Höhe auf der Karte, in denselben Einheiten wie die Länge.
+  static double _mercator(double lat) => _deg(log(tan(pi / 4 + _rad(lat.clamp(-85.0, 85.0)) / 2)));
+  static double _latitude(double y) => _deg(2 * atan(exp(_rad(y))) - pi / 2);
 
   /// „8 km“, „1.234 km“.
   static String label(double km) {

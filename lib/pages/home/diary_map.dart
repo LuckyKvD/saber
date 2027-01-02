@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -163,13 +164,13 @@ class _DiaryMapPageState extends State<DiaryMapPage> {
   List<Widget> _flights(MapCamera camera, (double, double) home, List<MapCluster> clusters) {
     final flights = [
       for (final c in clusters)
-        if (FlightPath.km(home, (c.lat, c.lon)) >= 1) (km: FlightPath.km(home, (c.lat, c.lon)), arc: FlightPath.arc(home, (c.lat, c.lon))),
+        if (FlightPath.km(home, (c.lat, c.lon)) >= 1) (km: FlightPath.km(home, (c.lat, c.lon)), arc: FlightPath.bow(home, (c.lat, c.lon))),
     ]..sort((a, b) => b.km.compareTo(a.km));
     final from = camera.latLngToScreenOffset(LatLng(home.$1, home.$2));
     final used = <Offset>[];
     final labels = <Marker>[];
     for (final f in flights) {
-      final mid = f.arc.length > 2 ? f.arc[f.arc.length ~/ 2] : ((f.arc.first.$1 + f.arc.last.$1) / 2, (f.arc.first.$2 + f.arc.last.$2) / 2);
+      final mid = f.arc[f.arc.length ~/ 2];
       final point = LatLng(mid.$1, mid.$2);
       final at = camera.latLngToScreenOffset(point);
       if ((at - from).distance < 44 || used.any((u) => (u.dx - at.dx).abs() < 80 && (u.dy - at.dy).abs() < 26)) continue;
@@ -273,7 +274,7 @@ class _DiaryMapPageState extends State<DiaryMapPage> {
           shrinkWrap: true,
           itemCount: items.length,
           itemBuilder: (_, i) => ListTile(
-            leading: const Icon(Icons.menu_book),
+            leading: _EntryPicture(key: ValueKey(items[i].path), path: items[i].path),
             title: Text('Eintrag vom ${_fmt(items[i].day)}'),
             subtitle: Text(items[i].location.shownLabel),
             onTap: () {
@@ -363,4 +364,34 @@ class _HomeDialogState extends State<_HomeDialog> {
       ],
     );
   }
+}
+
+/// Foto des Eintrags für die Liste (dasselbe wie auf der Kalenderkachel), sonst das Buch.
+class _EntryPicture extends StatefulWidget {
+  const new({super.key, required this.path});
+
+  final String path;
+
+  @override
+  State<_EntryPicture> createState() => _EntryPictureState();
+}
+
+class _EntryPictureState extends State<_EntryPicture> {
+  late final Future<Uint8List?> _photo = Diary.calendarPhoto(widget.path);
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 56,
+    child: FutureBuilder(
+      future: _photo,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null) return const Icon(Icons.menu_book);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 200, gaplessPlayback: true),
+        );
+      },
+    ),
+  );
 }
