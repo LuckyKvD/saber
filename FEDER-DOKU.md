@@ -3035,3 +3035,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Startseite: Online-Widgets (Nachrichten, Kino, Mail, Wetter, Kurse) melden fehlendes Internet.
 - Tablets: Im App-Menü „Im Fenster öffnen“ (hängt davon ab, ob Android den Fenstermodus zulässt).
 - Tagebuch: Umschalter Handschrift/Tippen; beim Tippen Hinweis, wenn die Seite gleich voll ist.
+- Sammelfenster für neue Nachrichten neu gestaltet: Karten mit Farbe je Art, Knöpfe mit Symbolen.

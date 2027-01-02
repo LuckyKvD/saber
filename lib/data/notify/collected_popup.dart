@@ -97,57 +97,83 @@ class CollectedPopup {
 class CollectedDialog extends StatelessWidget {
   const CollectedDialog({super.key});
 
+  /// Farbe je Art, damit man Mail und Nachricht auf einen Blick trennt.
+  static Color colorOf(IconData icon) => switch (icon) {
+    Icons.mail_outline => const Color(0xFF3B7DDD),
+    Icons.chat_bubble_outline => const Color(0xFF2E9E6B),
+    _ => const Color(0xFFD9822B),
+  };
+
   @override
   Widget build(BuildContext context) {
     final popup = CollectedPopup.instance;
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     void act(PopupEntry e, Future<void> Function() action) {
       popup.remove(e.id);
       Navigator.pop(context, action);
     }
 
-    return ValueListenableBuilder(
-      valueListenable: popup.entries,
-      builder: (context, list, _) => AlertDialog(
-        key: const Key('collected-dialog'),
-        title: Text(list.length == 1 ? '1 neue Nachricht' : '${list.length} neue Nachrichten'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, e) in list.reversed.indexed) ...[
-                  if (i > 0) const Divider(),
+    const compact = ButtonStyle(visualDensity: VisualDensity.compact);
+    Widget card(int i, PopupEntry e) {
+      final color = colorOf(e.icon);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: cs.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: cs.outlineVariant)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: color, width: 4))),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(e.icon, color: theme.colorScheme.primary),
-                      const SizedBox(width: 8),
+                      CircleAvatar(radius: 18, backgroundColor: color.withValues(alpha: 0.16), child: Icon(e.icon, size: 20, color: color)),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(e.title, style: theme.textTheme.titleSmall),
-                            if (e.text.isNotEmpty) Text(e.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+                            Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                            if (e.text.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(e.text, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                              ),
                           ],
                         ),
                       ),
-                      IconButton(key: Key('popup-remove-$i'), tooltip: 'Wegdrücken', icon: const Icon(Icons.close), onPressed: () {
-                        popup.remove(e.id);
-                        if (popup.entries.value.isEmpty) Navigator.pop(context);
-                      }),
+                      IconButton(
+                        key: Key('popup-remove-$i'),
+                        tooltip: 'Wegdrücken',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          popup.remove(e.id);
+                          if (popup.entries.value.isEmpty) Navigator.pop(context);
+                        },
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 6),
                   Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
-                      TextButton(key: Key('popup-open-$i'), onPressed: () => act(e, e.open), child: const Text('Öffnen')),
-                      if (e.reply case final reply?) TextButton(key: Key('popup-reply-$i'), onPressed: () => act(e, reply), child: const Text('Antworten')),
-                      if (e.forward case final forward?) TextButton(key: Key('popup-forward-$i'), onPressed: () => act(e, forward), child: const Text('Weiterleiten')),
+                      FilledButton.tonalIcon(key: Key('popup-open-$i'), style: compact, onPressed: () => act(e, e.open), icon: const Icon(Icons.open_in_new, size: 16), label: const Text('Öffnen')),
+                      if (e.reply case final reply?)
+                        TextButton.icon(key: Key('popup-reply-$i'), style: compact, onPressed: () => act(e, reply), icon: const Icon(Icons.reply, size: 16), label: const Text('Antworten')),
+                      if (e.forward case final forward?)
+                        TextButton.icon(key: Key('popup-forward-$i'), style: compact, onPressed: () => act(e, forward), icon: const Icon(Icons.forward, size: 16), label: const Text('Weiterleiten')),
                       if (e.delete case final delete?)
-                        TextButton(
+                        TextButton.icon(
                           key: Key('popup-delete-$i'),
+                          style: TextButton.styleFrom(foregroundColor: cs.error, visualDensity: VisualDensity.compact),
                           onPressed: () async {
                             final navigator = Navigator.of(context);
                             popup.remove(e.id);
@@ -155,25 +181,63 @@ class CollectedDialog extends StatelessWidget {
                             await delete(context);
                             if (empty && navigator.mounted) navigator.pop();
                           },
-                          child: Text('Löschen', style: TextStyle(color: theme.colorScheme.error)),
+                          icon: const Icon(Icons.delete_outline, size: 16),
+                          label: const Text('Löschen'),
                         ),
                     ],
                   ),
                 ],
-              ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ValueListenableBuilder(
+      valueListenable: popup.entries,
+      builder: (context, list, _) => AlertDialog(
+        key: const Key('collected-dialog'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+        contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+        title: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [cs.primary, cs.tertiary], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Icon(Icons.notifications_active_outlined, size: 22, color: cs.onPrimary),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(list.length == 1 ? '1 neue Nachricht' : '${list.length} neue Nachrichten', style: theme.textTheme.titleLarge)),
+          ],
+        ),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final (i, e) in list.reversed.indexed) card(i, e)],
             ),
           ),
         ),
         actions: [
-          TextButton(
+          TextButton.icon(
             key: const Key('popup-clear'),
             onPressed: () {
               popup.entries.value = const [];
               Navigator.pop(context);
             },
-            child: const Text('Alle wegdrücken'),
+            icon: const Icon(Icons.done_all, size: 18),
+            label: const Text('Alle wegdrücken'),
           ),
-          FilledButton(
+          FilledButton.icon(
             key: const Key('popup-later'),
             onPressed: () async {
               final navigator = Navigator.of(context);
@@ -182,7 +246,8 @@ class CollectedDialog extends StatelessWidget {
               popup.remindIn = wait;
               navigator.pop();
             },
-            child: const Text('Später'),
+            icon: const Icon(Icons.schedule, size: 18),
+            label: const Text('Später'),
           ),
         ],
       ),
