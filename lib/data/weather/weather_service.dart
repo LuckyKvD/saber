@@ -415,26 +415,33 @@ class Weather extends ChangeNotifier {
   /// Ortssuche für das Wetter-Fenster: bis zu 6 Treffer zu einem Namen (Open-Meteo-Ortssuche).
   /// Gesendet wird nur der eingetippte Ortsname.
   Future<List<WxPlace>> searchPlaces(String query) async {
-    final q = query.trim();
-    if (q.length < 2) return const [];
+    if (query.trim().length < 2) return const [];
     try {
-      final uri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {'name': q, 'count': '6', 'language': 'de', 'format': 'json'});
-      final r = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (r.statusCode != 200) return const [];
-      final list = ((jsonDecode(r.body) as Map)['results'] as List?) ?? const [];
-      final out = <WxPlace>[];
-      for (final m in list) {
-        if (m is! Map) continue;
-        final la = m['latitude'], lo = m['longitude'], n = m['name'];
-        if (la is! num || lo is! num || n is! String) continue;
-        final detail = [m['admin1'], m['country']].whereType<String>().where((s) => s.isNotEmpty).join(', ');
-        out.add(WxPlace(name: n, detail: detail, lat: double.parse(la.toStringAsFixed(2)), lon: double.parse(lo.toStringAsFixed(2))));
+      for (final q in PlaceQuery.variants(query)) {
+        final found = await _searchPlace(q);
+        if (found.isNotEmpty) return PlaceQuery.ranked(found, query);
       }
-      return out;
     } on Object catch (e) {
       _log.warning('Ortssuche fehlgeschlagen: $e');
-      return const [];
     }
+    return const [];
+  }
+
+  Future<List<WxPlace>> _searchPlace(String q) async {
+    final uri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {'name': q, 'count': '6', 'language': 'de', 'format': 'json'});
+    final r = await http.get(uri).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) return const [];
+    final list = ((jsonDecode(utf8.decode(r.bodyBytes)) as Map)['results'] as List?) ?? const [];
+    final out = <WxPlace>[];
+    for (final m in list) {
+      if (m is! Map) continue;
+      final la = m['latitude'], lo = m['longitude'], n = m['name'];
+      if (la is! num || lo is! num || n is! String) continue;
+      // Der Landkreis trennt gleichnamige Orte.
+      final detail = [m['admin3'], m['admin1'], m['country']].whereType<String>().where((s) => s.isNotEmpty && s != n).toSet().join(', ');
+      out.add(WxPlace(name: n, detail: detail, lat: double.parse(la.toStringAsFixed(2)), lon: double.parse(lo.toStringAsFixed(2))));
+    }
+    return out;
   }
 
   /// Ortsname zu Koordinaten (Android-Geocoder auf dem Gerät).

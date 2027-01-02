@@ -3037,3 +3037,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Tagebuch: Umschalter Handschrift/Tippen; beim Tippen Hinweis, wenn die Seite gleich voll ist.
 - Sammelfenster für neue Nachrichten neu gestaltet: Karten mit Farbe je Art, Knöpfe mit Symbolen.
 - Tagebuch-Karte: eigener Heimatort (nur auf dem Gerät), gestrichelte Bögen zu den Orten mit der Luftlinie.
+
+## 2.26.1
+
+- Meldefenster über anderen Apps und auf dem Sperrbildschirm: gestaltet wie das Sammelfenster in Feder, in der gewählten Farbmischung (hell und dunkel).
+- Dock: Lang drücken auf eine App öffnet das App-Menü, auf Tablets mit „Im Fenster öffnen“; dort auch „Aus dem Dock nehmen“.
+- Ortssuche (Tagebuch-Karte und Wetter): findet Orte auch mit Region, Postleitzahl oder „Gemeinde“ im Suchtext und zeigt den Landkreis.

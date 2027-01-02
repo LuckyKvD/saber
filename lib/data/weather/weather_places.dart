@@ -25,6 +25,48 @@ class WxPlace {
   }
 }
 
+/// Der Ortsdienst kennt nur reine Ortsnamen: Mit Region, „Gemeinde“ oder Postleitzahl daneben findet er nichts.
+abstract class PlaceQuery {
+  static const _never = {'bad', 'sankt', 'st.', 'st', 'neu', 'alt', 'groß', 'klein', 'ober', 'unter', 'nieder', 'am', 'an', 'der', 'den', 'dem', 'im', 'in', 'bei', 'ob', 'auf', 'gemeinde', 'ortsgemeinde', 'verbandsgemeinde', 'stadt', 'markt', 'landkreis', 'kreis'};
+
+  static List<String> words(String raw) => raw.split(RegExp(r'[\s,;/()]+')).where((w) => w.isNotEmpty).toList();
+
+  static bool _isCode(String w) => RegExp(r'^(D-)?\d{4,5}$', caseSensitive: false).hasMatch(w);
+
+  /// Suchbegriffe der Reihe nach: erst wie getippt, dann ohne Zusätze. Der erste mit Treffern gilt.
+  static List<String> variants(String raw) {
+    final full = raw.trim();
+    final out = <String>[full];
+    void add(List<String> w) {
+      if (w.isEmpty || w.length == 1 && (w.single.length < 3 || _never.contains(w.single.toLowerCase()))) return;
+      final q = w.join(' ');
+      if (!out.contains(q)) out.add(q);
+    }
+
+    add(words(full.split(RegExp('[,;/(]')).first).where((w) => !_isCode(w)).toList());
+    final w = words(full).where((x) => !_isCode(x)).toList();
+    for (var n = w.length; n > 0; n--) {
+      add(w.sublist(0, n));
+    }
+    for (var i = 1; i < w.length; i++) {
+      add(w.sublist(i));
+    }
+    return out.take(6).toList();
+  }
+
+  /// Treffer, deren Region zu den getippten Zusätzen passt, zuerst; sonst bleibt die Reihenfolge des Dienstes.
+  static List<WxPlace> ranked(List<WxPlace> found, String raw) {
+    final extra = [for (final w in words(raw.toLowerCase())) if (w.length > 2 && !_isCode(w)) w];
+    int score(WxPlace p) => extra.where((w) => p.detail.toLowerCase().contains(w)).length;
+    final order = found.indexed.toList()
+      ..sort((a, b) {
+        final d = score(b.$2) - score(a.$2);
+        return d != 0 ? d : a.$1 - b.$1;
+      });
+    return [for (final (_, p) in order) p];
+  }
+}
+
 /// Die gemerkten Orte (höchstens [max]) in den Einstellungen.
 abstract class WxPlaces {
   static const max = 5;

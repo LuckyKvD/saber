@@ -58,7 +58,7 @@ class _DockAppButtonState extends State<DockAppButton> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: '${widget.app.label} (lang drücken: verschieben oder herausnehmen)',
+    label: '${widget.app.label} (lang drücken: verschieben oder Menü)',
     button: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,

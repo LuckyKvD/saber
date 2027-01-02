@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_palette.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/notify/collected_popup.dart';
@@ -26,6 +29,13 @@ MailHeader mail(int uid, {bool seen = false}) => MailHeader(
 
 void main() {
   setUpAll(FlavorConfig.setup);
+
+  test('Das Fenster über anderen Apps bekommt die Farben der Farbmischung', () {
+    final look = jsonDecode(PopupLook.encode()) as Map;
+    expect(look['mode'], stows.appTheme.value.name);
+    expect((look['dark'] as Map)['primary'], FederPalette.current.dark.primary.toARGB32());
+    expect((look['light'] as Map)['window'], FederPalette.current.light.surfaceContainerHigh.toARGB32());
+  });
 
   test('Nicht stören schlägt jeden Einzelschalter; News ist von Haus aus aus', () {
     expect(PopupRules.allows(PopupKind.mail), isTrue);

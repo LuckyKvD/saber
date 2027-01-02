@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dock/feder_knob.dart';
 import 'package:saber/components/dock/dock_apps.dart';
+import 'package:saber/components/launcher/app_menu.dart';
 import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/dock/bubble_grid.dart';
 import 'package:saber/components/dock/button_scale.dart';
@@ -901,7 +902,7 @@ class DockBar extends StatelessWidget {
     );
   }
 
-  /// Ein App-Platz auf der zweiten Seite: umordnen per Ziehen, herausnehmen per langem Druck.
+  /// Ein App-Platz auf der zweiten Seite: umordnen per Ziehen, App-Menü per langem Druck.
   Widget _moreApp(BuildContext context, LauncherApp a) => SizedBox(
     key: ValueKey('dock-slot2-${a.key}'),
     width: FederDock.cell,
@@ -909,7 +910,7 @@ class DockBar extends StatelessWidget {
     child: DragReorder(
       group: 'dock2',
       id: a.key,
-      onStill: () => unawaited(_remove(FederDock._ctx ?? context, a)),
+      onStill: () => _menu(FederDock._ctx ?? context, a),
       onMove: (from, to) => DockApps.save(moveId(DockApps.keys, from, to)),
       child: _app(context, a),
     ),
@@ -968,20 +969,11 @@ class DockBar extends StatelessWidget {
     );
   }
 
-  Future<void> _remove(BuildContext context, LauncherApp a) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      useRootNavigator: false,
-      builder: (c) => AlertDialog(
-        title: Text('„${a.label}“ aus dem Dock nehmen?'),
-        content: const Text('Die App bleibt installiert.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Herausnehmen')),
-        ],
-      ),
-    );
-    if (yes == true) DockApps.save(DockApps.keys..remove(a.key));
+  /// Lang drücken ohne Ziehen: das App-Menü (Fenster, aus dem Dock nehmen …).
+  void _menu(BuildContext context, LauncherApp a) {
+    if (!FederDock.pinned) FederDock._open.value = false;
+    FederDock.page.value = 0;
+    unawaited(showAppMenu(context, a, onRemove: () => DockApps.save([...DockApps.keys]..remove(a.key)), removeLabel: 'Aus dem Dock nehmen'));
   }
 
   Widget _window(BuildContext context, PipKind k) {
@@ -1029,7 +1021,7 @@ class DockBar extends StatelessWidget {
       for (final a in apps) 'app:${a.key}': _app(context, a),
     };
     final still = <String, VoidCallback>{
-      for (final a in apps) 'app:${a.key}': () => unawaited(_remove(FederDock._ctx ?? context, a)),
+      for (final a in apps) 'app:${a.key}': () => _menu(FederDock._ctx ?? context, a),
       'apps': () {
         closeBar();
         FederDock.openAllApps(FederDock._ctx ?? context);

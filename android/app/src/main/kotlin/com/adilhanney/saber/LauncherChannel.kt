@@ -240,6 +240,7 @@ class LauncherChannel(private val activity: Activity) {
                             call.argument<List<String>>("kinds") ?: emptyList(),
                             call.argument<List<String>>("apps") ?: emptyList(),
                             call.argument<Boolean>("lockContent") ?: false,
+                            call.argument<String>("look") ?: "",
                         )
                         result.success(null)
                     }

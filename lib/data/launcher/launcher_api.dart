@@ -126,10 +126,10 @@ abstract class LauncherApi {
   }
 
   /// Einstellungen der Meldefenster an Android (gelten auch, wenn Feder nicht vorn ist).
-  static Future<void> setPopupConfig(List<String> kinds, List<String> apps, {required bool lockContent}) async {
+  static Future<void> setPopupConfig(List<String> kinds, List<String> apps, {required bool lockContent, String look = ''}) async {
     if (!supported) return;
     try {
-      await _channel.invokeMethod<void>('setPopupConfig', {'kinds': kinds, 'apps': apps, 'lockContent': lockContent});
+      await _channel.invokeMethod<void>('setPopupConfig', {'kinds': kinds, 'apps': apps, 'lockContent': lockContent, 'look': look});
     } catch (_) {}
   }
 

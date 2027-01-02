@@ -334,7 +334,9 @@ void main() {
     expect(find.byKey(Key('dock-app-${app.key}')), findsOneWidget);
     await tester.longPress(find.byKey(Key('dock-app-${app.key}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Herausnehmen'));
+    // Auf großen Geräten startet das Menü die App auch im Fenster.
+    expect(find.byKey(const Key('app-window')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('app-remove')));
     await tester.pumpAndSettle();
     expect(stows.dockApps.value, '');
   });

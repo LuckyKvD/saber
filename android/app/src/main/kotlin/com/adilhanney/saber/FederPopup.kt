@@ -7,21 +7,18 @@ import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import java.io.File
 import org.json.JSONArray
 
@@ -58,11 +55,12 @@ object FederPopup {
 
     val queue = ArrayList<Item>()
 
-    fun configure(ctx: Context, kinds: List<String>, apps: List<String>, lockContent: Boolean) {
+    fun configure(ctx: Context, kinds: List<String>, apps: List<String>, lockContent: Boolean, look: String) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet("kinds", kinds.toSet())
             .putStringSet("apps", apps.toSet())
             .putBoolean("lockContent", lockContent)
+            .putString("look", look)
             .apply()
     }
 
@@ -71,6 +69,8 @@ object FederPopup {
     fun apps(ctx: Context): Set<String> = prefs(ctx).getStringSet("apps", emptySet()) ?: emptySet()
 
     fun lockContent(ctx: Context) = prefs(ctx).getBoolean("lockContent", false)
+
+    fun look(ctx: Context): PopupLook = PopupLook.read(ctx, prefs(ctx).getString("look", "") ?: "")
 
     fun locked(ctx: Context) = ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
@@ -233,7 +233,8 @@ class FederPopupActivity : Activity() {
     }
 
     private fun chooseLater() {
-        val theme = android.R.style.Theme_Material_Dialog_Alert
+        val look = FederPopup.look(this)
+        val theme = if (look.dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert
         val choices = arrayOf("In 30 Minuten", "In 60 Minuten", "In 100 Minuten", "Eigene Minuten …", "Um eine Uhrzeit …")
         android.app.AlertDialog.Builder(this, theme)
             .setTitle("Wann noch einmal?")
@@ -245,7 +246,7 @@ class FederPopupActivity : Activity() {
                     3 -> {
                         val field = android.widget.EditText(this)
                         field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                        field.setTextColor(Color.WHITE)
+                        field.setTextColor(if (look.dark) Color.WHITE else Color.BLACK)
                         android.app.AlertDialog.Builder(this, theme)
                             .setTitle("In wie vielen Minuten?")
                             .setView(field)
@@ -282,109 +283,72 @@ class FederPopupActivity : Activity() {
             return
         }
         val hidden = FederPopup.locked(this) && !FederPopup.lockContent(this)
-        val pad = PhoneUi.dp(this, 18)
-        fun box(color: Int, radius: Int) = GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = PhoneUi.dp(this@FederPopupActivity, radius).toFloat()
-        }
-        fun label(t: String, size: Float, color: Int, bold: Boolean = false, max: Int = 4) = TextView(this).apply {
-            text = t
-            textSize = size
-            setTextColor(color)
-            maxLines = max
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, PhoneUi.dp(this@FederPopupActivity, 4))
-        }
-        fun button(row: LinearLayout, title: String, action: () -> Unit) {
-            row.addView(
-                Button(this).apply {
-                    text = title
-                    textSize = 13f
-                    minWidth = 0
-                    minimumWidth = 0
-                    setOnClickListener { action() }
-                },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-        }
-        fun buttons() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val ui = PopupViews(this, FederPopup.look(this))
+        val look = ui.look
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for ((group, rows) in items.groupBy { if (it.kind == "apps") it.app else FederPopup.neutral(it.kind) }) {
-            list.addView(label("$group · ${rows.size}", 15f, PhoneUi.textSoft, true))
+        fun place(card: View) = list.addView(
+            card,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(10) },
+        )
+        if (hidden) {
             // Gesperrt ohne Freigabe: nur die Anzahl je Art.
-            if (hidden) continue
-            for (item in rows) {
-                val entry = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = box(Color.rgb(40, 50, 62), 12)
-                    val p = PhoneUi.dp(this@FederPopupActivity, 10)
-                    setPadding(p, p, p, p)
-                }
-                entry.addView(label(item.title.ifBlank { FederPopup.neutral(item.kind) }, 16f, Color.WHITE, true, 2))
-                if (item.text.isNotBlank()) entry.addView(label(item.text, 14f, Color.rgb(220, 226, 232)))
-                val first = buttons()
-                if (item.kind != "birthday") button(first, "Öffnen") { unlocked { open(item, null) } }
-                // Löschen nur, wenn man sieht, welche Mail gemeint ist.
+            for ((group, rows) in items.groupBy { if (it.kind == "apps") it.app else FederPopup.neutral(it.kind) }) {
+                place(ui.card(rows.first().kind, group, if (rows.size == 1) "1 Meldung" else "${rows.size} Meldungen", null, null, emptyList()))
+            }
+        } else {
+            for (item in items) {
+                val group = if (item.kind == "apps") item.app else FederPopup.neutral(item.kind)
+                val buttons = ArrayList<View>()
+                if (item.kind != "birthday") buttons.add(ui.button("Öffnen", R.drawable.ic_popup_open, look.tonal, look.onTonal) { unlocked { open(item, null) } })
                 if (item.mail != null) {
-                    button(first, "Antworten") { unlocked { open(item, "reply") } }
-                    entry.addView(first)
-                    val second = buttons()
-                    button(second, "Weiterleiten") { unlocked { open(item, "forward") } }
+                    buttons.add(ui.button("Antworten", R.drawable.ic_popup_reply, null, look.primary) { unlocked { open(item, "reply") } })
+                    buttons.add(ui.button("Weiterleiten", R.drawable.ic_popup_forward, null, look.primary) { unlocked { open(item, "forward") } })
+                    // Löschen nur, wenn man sieht, welche Mail gemeint ist.
                     if (item.title.isNotBlank() || item.text.isNotBlank()) {
-                        button(second, "Löschen") {
-                            unlocked {
-                                FederPopup.deleteLater(this, item.mail)
-                                remove(item)
-                            }
-                        }
+                        buttons.add(
+                            ui.button("Löschen", R.drawable.ic_popup_delete, null, look.error) {
+                                unlocked {
+                                    FederPopup.deleteLater(this, item.mail)
+                                    remove(item)
+                                }
+                            },
+                        )
                     }
-                    button(second, "✕") { remove(item) }
-                    entry.addView(second)
-                } else {
-                    button(first, "✕") { remove(item) }
-                    entry.addView(first)
                 }
-                list.addView(
-                    entry,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        bottomMargin = PhoneUi.dp(this@FederPopupActivity, 8)
-                    },
-                )
+                place(ui.card(item.kind, item.title.ifBlank { group }, item.text, if (item.title.isBlank()) null else group, { remove(item) }, buttons))
             }
         }
 
+        val messages = items.all { it.kind == "mail" || it.kind == "apps" }
+        val title = when {
+            messages && items.size == 1 -> "1 neue Nachricht"
+            messages -> "${items.size} neue Nachrichten"
+            items.size == 1 -> "1 Meldung"
+            else -> "${items.size} Meldungen"
+        }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            background = box(Color.rgb(28, 36, 46), 20).apply { setStroke(PhoneUi.dp(this@FederPopupActivity, 1), Color.rgb(90, 110, 130)) }
+            setPadding(ui.dp(16), ui.dp(18), ui.dp(16), ui.dp(14))
+            background = ui.box(look.window, 24)
         }
-        card.addView(label(if (items.size == 1) "1 Meldung" else "${items.size} Meldungen", 20f, Color.WHITE, true))
-        if (hidden) card.addView(label("Inhalt erst nach dem Entsperren.", 14f, PhoneUi.textSoft))
+        card.addView(ui.header(title))
+        if (hidden) card.addView(ui.text("Inhalt erst nach dem Entsperren.", 14f, look.soft).apply { setPadding(ui.dp(4), 0, 0, ui.dp(10)) })
         card.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        if (hidden) {
-            val unlock = buttons()
-            button(unlock, "Entsperren und anzeigen") { unlocked { render() } }
-            card.addView(unlock)
-        }
-        val bottom = buttons()
-        button(bottom, "Alle wegdrücken") { clearAll() }
-        button(bottom, "Später") {
-            chooseLater()
-        }
-        card.addView(bottom)
+        val actions = ArrayList<View>()
+        if (hidden) actions.add(ui.button("Entsperren und anzeigen", R.drawable.ic_popup_open, look.tonal, look.onTonal) { unlocked { render() } })
+        actions.add(ui.button("Alle wegdrücken", R.drawable.ic_popup_done_all, null, look.primary) { clearAll() })
+        actions.add(ui.button("Später", R.drawable.ic_popup_schedule, look.primary, look.onPrimary) { chooseLater() })
+        card.addView(
+            PopupFlow(this, ui.dp(8), ui.dp(4), true).apply { for (a in actions) addView(a) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(4) },
+        )
 
         val metrics = resources.displayMetrics
-        val width = (metrics.widthPixels * 0.9f).toInt().coerceAtMost(PhoneUi.dp(this, 460))
-        // Lange Stapel füllen höchstens den Großteil des Bildschirms und werden dort geblättert.
-        val count = if (hidden) 0 else items.size
-        val height = if (count > 2) (metrics.heightPixels * 0.8f).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
-        if (height == ViewGroup.LayoutParams.WRAP_CONTENT) {
-            (card.getChildAt(if (hidden) 2 else 1).layoutParams as LinearLayout.LayoutParams).apply {
-                this.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                weight = 0f
-            }
-        }
+        val width = (metrics.widthPixels * 0.92f).toInt().coerceAtMost(ui.dp(520))
+        // So hoch wie nötig; lange Stapel enden bei vier Fünfteln des Bildschirms und werden geblättert.
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val height = card.measuredHeight.coerceAtMost((metrics.heightPixels * 0.8f).toInt())
         if (items.any { it.kind == "birthday" }) {
             // Konfetti über den ganzen Bildschirm, das Fenster liegt darunter in der Mitte.
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
