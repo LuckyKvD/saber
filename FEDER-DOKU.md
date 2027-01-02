@@ -3026,3 +3026,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Speicher: Tagebuch und Dateiübersicht laden sich bei vielen ankommenden Dateien höchstens alle zwei Sekunden neu statt bei jeder einzelnen.
 - Speicher: Der Serverabgleich prüft die Dateien in kleinen Päckchen statt alle gleichzeitig.
+- Speicher: Die Dateiliste des Servers wird schon beim Empfang häppchenweise ausgewertet; eine unvollständige Liste zählt nicht.

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:abstract_sync/abstract_sync.dart';
+import 'package:http/http.dart' as http;
+import 'package:saber/data/nextcloud/propfind_stream.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
@@ -508,26 +510,12 @@ class const SaberSyncInterface()
     _listedAt = null;
 
     try {
-      final files = await client.webdav
-          .propfind(
-            PathUri.parse(NextcloudClientExtension.appRootDirectoryPrefix),
-            prop: const WebDavPropWithoutValues.fromBools(
-              davGetcontentlength: true,
-              davGetlastmodified: true,
-            ),
+      final files = (await _listRemote(client).timeout(propfindTimeout))
+          // ignore root directory itself
+          .where(
+            (file) => file.path.path != '${NextcloudClientExtension.appRootDirectoryPrefix}/',
           )
-          .timeout(propfindTimeout)
-          .then(
-            (multistatus) => multistatus
-                .toWebDavFiles()
-                // ignore root directory itself
-                .where(
-                  (file) =>
-                      file.path.path !=
-                      '${NextcloudClientExtension.appRootDirectoryPrefix}/',
-                )
-                .toSet(),
-          );
+          .toSet();
       _listedAt = DateTime.now();
       return files;
     } on DynamiteStatusCodeException catch (e, st) {
@@ -550,6 +538,22 @@ class const SaberSyncInterface()
       if (kDebugMode) rethrow;
       return {};
     }
+  }
+
+  /// Holt die Serverliste und wertet sie schon beim Empfang aus.
+  static Future<List<WebDavFile>> _listRemote(NextcloudClient client) async {
+    final request = client.webdav.propfind_Request(
+      PathUri.parse(NextcloudClientExtension.appRootDirectoryPrefix),
+      prop: const WebDavPropWithoutValues.fromBools(
+        davGetcontentlength: true,
+        davGetlastmodified: true,
+      ),
+    );
+    final response = await client.webdav.httpClient.send(request);
+    if (response.statusCode != 207) {
+      throw DynamiteStatusCodeException(await http.Response.fromStream(response));
+    }
+    return readFileList(response.stream.transform(utf8.decoder));
   }
 
   static Future<String> encryptPath(
