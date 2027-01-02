@@ -3016,3 +3016,8 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Kino: TMDB-Schlüssel und Trakt-Zugang liegen im sicheren Speicher des Geräts statt in der Bibliotheksdatei; vorhandene Werte werden beim ersten Start übernommen.
 - Bauserver: Schreibrecht nur noch für den Schritt mit den Startseiten-Bildern, fremde Schritte auf feste Stände gesetzt, ungenutzte Dateien entfernt.
 - Einstellungen: nach Themen in Menüs sortiert; Suchfeld, Abgleich-Stand, lokale Verschlüsselung, „Nicht stören“ und der Neustart stehen immer oben.
+
+## 2.25.2
+
+- Nextcloud-Abgleich: Dateien wurden bei jedem Abgleich erneut hochgeladen, wenn ihre Zeit auf dem Gerät mehr als eine halbe Sekunde über der sekundengenauen Serverzeit lag. Unterschiede unter einer Sekunde gelten jetzt als gleich.
+- Protokoll: Nach jeder Prüfung steht dort, wie viele Dateien fehlen und wie viele lokal neuer sind (ohne Namen).

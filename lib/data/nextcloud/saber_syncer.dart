@@ -50,6 +50,8 @@ class const SaberSyncInterface()
     }
 
     final syncFiles = <SaberSyncFile>[];
+    var missing = 0;
+    var newer = 0;
     await for (final localFile in FileManager.getRootDirectory().list(
       recursive: true,
     )) {
@@ -66,6 +68,7 @@ class const SaberSyncInterface()
       switch (bestFile) {
         case .local:
           syncFiles.add(syncFile);
+          syncFile.remoteFile == null ? missing++ : newer++;
         case .remote:
           // Remote file is newer, do nothing
           break;
@@ -74,8 +77,7 @@ class const SaberSyncInterface()
       final remoteTime = syncFile.remoteFile?.lastModified;
       if (remoteTime != null &&
           KnownMtimes.get(syncFile.relativeLocalPath) == null &&
-          remoteTime.difference(syncFile.localFile.lastModifiedSync()).abs() <
-              const Duration(milliseconds: 500)) {
+          sameStamp(syncFile.localFile.lastModifiedSync(), remoteTime)) {
         KnownMtimes.set(syncFile.relativeLocalPath, remoteTime);
       }
     }
@@ -96,6 +98,8 @@ class const SaberSyncInterface()
       }
     }
     _trusted = null;
+    // Nur Anzahlen, keine Dateinamen: zeigt im Protokoll, warum hochgeladen wird.
+    log.info('Abgleich: ${syncFiles.length} hochzuladen ($missing fehlen auf dem Server, $newer lokal neuer)');
     return syncFiles;
   }
 
@@ -641,8 +645,7 @@ class const SaberSyncInterface()
 
     // File exists locally, check if it's newer than the remote file
     final lastModifiedLocal = file.localFile.lastModifiedSync();
-    if (lastModifiedRemote.difference(lastModifiedLocal).abs() <
-        const Duration(milliseconds: 500)) {
+    if (sameStamp(lastModifiedLocal, lastModifiedRemote)) {
       return onEqualFiles;
     } else if (raisedOnUpload(
       lastModifiedLocal,
