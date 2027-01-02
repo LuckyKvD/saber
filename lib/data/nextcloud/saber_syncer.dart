@@ -111,14 +111,9 @@ class const SaberSyncInterface()
     remoteFiles = await findRemoteFiles();
     if (remoteFiles.isEmpty) return const [];
 
-    final List<SaberSyncFile> changedFiles = await Future.wait(
-      remoteFiles
-          .where(
-            (f) => !f.path.path.endsWith(
-              NextcloudClientExtension.vaultFileName,
-            ),
-          )
-          .map((remoteFile) async {
+    // Feder: In kleinen Päckchen prüfen. Alle Dateien gleichzeitig anzufassen, sprengte bei
+    // zehntausenden Dateien den Arbeitsspeicher kleiner Tablets.
+    Future<SaberSyncFile?> check(WebDavFile remoteFile) async {
         final SaberSyncFile syncFile;
         try {
           syncFile = await getSyncFileFromRemoteFile(remoteFile);
@@ -156,8 +151,19 @@ class const SaberSyncInterface()
 
             return syncFile;
         }
-      }),
-    ).then((list) => list.nonNulls.toList());
+    }
+
+    final candidates = [
+      for (final f in remoteFiles)
+        if (!f.path.path.endsWith(NextcloudClientExtension.vaultFileName)) f,
+    ];
+    final changedFiles = <SaberSyncFile>[];
+    for (var i = 0; i < candidates.length; i += 32) {
+      final group = candidates.sublist(i, i + 32 > candidates.length ? candidates.length : i + 32);
+      changedFiles.addAll((await Future.wait(group.map(check))).nonNulls);
+      // Oberfläche zu Wort kommen lassen.
+      await Future<void>.delayed(Duration.zero);
+    }
 
     // Prioritize note.sbn2.p over note.sbn2 (so the preview is updated first)
     final previewSyncFiles = changedFiles

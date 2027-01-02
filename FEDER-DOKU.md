@@ -3021,3 +3021,8 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 
 - Nextcloud-Abgleich: Dateien wurden bei jedem Abgleich erneut hochgeladen, wenn ihre Zeit auf dem Gerät mehr als eine halbe Sekunde über der sekundengenauen Serverzeit lag. Unterschiede unter einer Sekunde gelten jetzt als gleich.
 - Protokoll: Nach jeder Prüfung steht dort, wie viele Dateien fehlen und wie viele lokal neuer sind (ohne Namen).
+
+## 2.25.3
+
+- Speicher: Tagebuch und Dateiübersicht laden sich bei vielen ankommenden Dateien höchstens alle zwei Sekunden neu statt bei jeder einzelnen.
+- Speicher: Der Serverabgleich prüft die Dateien in kleinen Päckchen statt alle gleichzeitig.

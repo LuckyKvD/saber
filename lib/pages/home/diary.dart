@@ -1,4 +1,5 @@
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/throttle.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
@@ -60,6 +61,9 @@ class _DiaryPageState extends State<DiaryPage> {
   Map<int, Uint8List> dayPhotos = {}; // Tag → Foto für die Kalenderkachel
   Map<DateTime, DayLog> dayLogs = {};
   StreamSubscription<FileOperation>? _sub;
+  late final _refresh = Throttle(() {
+    if (mounted) _reload();
+  });
 
   @override
   void initState() {
@@ -67,13 +71,14 @@ class _DiaryPageState extends State<DiaryPage> {
     _reload();
     unawaited(Diary.cleanTempVideos());
     _sub = FileManager.fileWriteStream.stream.listen((event) {
-      if (event.filePath.startsWith(Diary.root) || event.filePath.startsWith(VoiceNotes.root)) _reload();
+      if (event.filePath.startsWith(Diary.root) || event.filePath.startsWith(VoiceNotes.root)) _refresh();
     });
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _refresh.cancel();
     super.dispose();
   }
 

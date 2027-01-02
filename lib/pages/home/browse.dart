@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:saber/data/throttle.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/components/home/local_migration_status.dart';
 import 'package:saber/components/home/delete_note_button.dart';
@@ -80,14 +81,19 @@ class _BrowsePageState extends State<BrowsePage> {
     selectedFiles.removeListener(_setState);
     Favorites.instance.removeListener(_favoritesChanged);
     fileWriteSubscription?.cancel();
+    _fileRefresh.cancel();
     super.dispose();
   }
 
   StreamSubscription? fileWriteSubscription;
   void fileWriteListener(FileOperation event) {
     if (!event.filePath.startsWith(path ?? '/')) return;
-    findChildrenOfPath(fromFileListener: true);
+    _fileRefresh();
   }
+
+  late final _fileRefresh = Throttle(() {
+    if (mounted) findChildrenOfPath(fromFileListener: true);
+  });
 
   void _setState() => setState(() {});
 
