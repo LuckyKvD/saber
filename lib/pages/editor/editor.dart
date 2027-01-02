@@ -1,3 +1,4 @@
+import 'package:saber/data/diary_typing.dart';
 import 'package:saber/components/canvas/mind_layer.dart';
 import 'package:saber/data/editor/mind_map.dart';
 import 'package:saber/data/diary_export.dart';
@@ -726,17 +727,31 @@ class EditorState extends State<Editor> {
     final waitingCall = CallNotes.takePending(coreInfo.filePath);
     if (waitingCall != null) addCallPage(waitingCall);
 
+    // Feder: Tagebuch im Tipp-Modus. Nicht als „zuletzt benutztes Werkzeug“ merken,
+    // sonst öffneten auch normale Notizbücher zum Tippen.
+    final typing = _typingDiary;
+    if (typing) _currentTool = Tool.textEditing;
+
     if (currentTool == Tool.textEditing) {
       int pageIndex;
       if (coreInfo.initialPageIndex != null) {
         pageIndex = coreInfo.initialPageIndex!;
+      } else if (typing) {
+        // Weiterschreiben: letzte Seite mit Text.
+        pageIndex = math.max(0, coreInfo.pages.lastIndexWhere((p) => !p.quill.controller.document.isEmpty()));
       } else {
         pageIndex = 0;
       }
       assert(pageIndex < coreInfo.pages.length);
 
       final legacy = coreInfo.pages[pageIndex].quill;
-      if (!legacy.controller.document.isEmpty()) {
+      if (typing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          legacy.controller.moveCursorToPosition(math.max(0, legacy.controller.document.length - 1));
+          quillFocus.value = legacy..focusNode.requestFocus();
+        });
+      } else if (!legacy.controller.document.isEmpty()) {
         quillFocus.value = legacy..focusNode.requestFocus();
       }
     }
@@ -1781,12 +1796,43 @@ class EditorState extends State<Editor> {
         isTextBox: isTextBox,
       );
       createPage(pageIndex); // create empty last page
+      if (!isTextBox && _typingDiary) _hintPageFull(quill, pageIndex);
       if (undoRedoButtonsNeedUpdating) {
         setState(() {});
       }
       autosaveAfterDelay();
     });
     quill.focusNode.addListener(_onQuillFocusChange);
+  }
+
+  bool get _typingDiary => stows.diaryTyping.value && Diary.isDiaryPath(coreInfo.filePath) && !coreInfo.readOnly;
+
+  final _fullPages = <int>{};
+
+  /// Feder: Der Seitentext bricht nicht selbst um – rechtzeitig zur nächsten Seite einladen.
+  void _hintPageFull(QuillStruct quill, int pageIndex) {
+    if (!DiaryTyping.isFull(quill.controller.document.toPlainText())) {
+      _fullPages.remove(pageIndex);
+      return;
+    }
+    if (!mounted || !_fullPages.add(pageIndex) || pageIndex + 1 >= coreInfo.pages.length) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        key: const Key('diary-page-full'),
+        persist: false,
+        duration: const Duration(seconds: 8),
+        content: const Text('Die Seite ist gleich voll.'),
+        action: SnackBarAction(
+          label: 'Nächste Seite',
+          onPressed: () {
+            if (!mounted || pageIndex + 1 >= coreInfo.pages.length) return;
+            final next = coreInfo.pages[pageIndex + 1].quill;
+            scrollToPageIndex(pageIndex + 1);
+            quillFocus.value = next..focusNode.requestFocus();
+          },
+        ),
+      ),
+    );
   }
 
   void _onQuillFocusChange() {

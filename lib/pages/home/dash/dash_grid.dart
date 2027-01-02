@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/home/dash/dash_offline.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
@@ -184,7 +185,10 @@ class _DashGridViewState extends State<DashGridView> {
   Widget _content(BuildContext context, DashItem it, DashSize size) {
     final type = DashRegistry.byId(it.type);
     if (type == null) return const SizedBox.shrink();
-    Widget build() => type.builder(context, widget.host, it, size);
+    Widget build() {
+      final content = type.builder(context, widget.host, it, size);
+      return onlineDashTypes.contains(it.type) ? DashOfflineHint(child: content) : content;
+    }
     if (_dragId == null) return build();
     // Beim Ziehen den Inhalt nicht bei jedem Bild neu bauen (flüssig bleiben).
     return _frozen.putIfAbsent('${it.id}:${it.w}x${it.h}:${it.settings}', build);

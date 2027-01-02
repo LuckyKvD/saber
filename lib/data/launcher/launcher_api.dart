@@ -445,6 +445,22 @@ abstract class LauncherApi {
     }
   }
 
+  /// Startet die App in einem Fenster (Freiform). Gibt einen Hinweis zurück, wenn das nicht geht, sonst `null`.
+  static Future<String?> launchInWindow(LauncherApp a) async {
+    try {
+      final r = await _channel.invokeMethod<String>('launchFreeform', {'package': a.package, 'class': a.cls, 'profile': a.profile});
+      return windowHint(r);
+    } on PlatformException catch (e) {
+      return 'Die App „${a.label}“ lässt sich nicht starten (${e.message ?? 'unbekannter Grund'}).';
+    }
+  }
+
+  static String? windowHint(String? result) => switch (result) {
+    null => null,
+    'NOFEATURE' => 'Android meldet keinen Fenstermodus. In den Entwickleroptionen „Freiform-Fenster aktivieren“ einschalten und das Gerät neu starten.',
+    _ => 'Android hat das Fenster abgelehnt, die App wurde normal gestartet ($result).',
+  };
+
   /// Play-Store-Seite der App.
   static Future<void> playStore(LauncherApp a) => _channel.invokeMethod<void>('playStore', {'package': a.package});
 

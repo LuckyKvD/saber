@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:abstract_sync/abstract_sync.dart';
 import 'package:http/http.dart' as http;
+import 'package:saber/data/nextcloud/sync_progress.dart';
 import 'package:saber/data/nextcloud/propfind_stream.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
@@ -43,15 +44,22 @@ class const SaberSyncInterface()
     }
     // Feder: Eine laufende Serverliste abwarten (bei vielen Dateien dauert sie länger).
     await _listing;
+    // Ohne frische Liste sähe jede Datei nach „fehlt auf dem Server“ aus. Eine gescheiterte
+    // Abfrage darf das nie bedeuten: dann selbst noch einmal holen, sonst später.
+    if (!_hasFreshList) remoteFiles = await findRemoteFiles();
+    if (!_hasFreshList) {
+      SyncProgress.problem = 'Der Server war nicht erreichbar. Es wurde nichts zum Hochladen vorgemerkt.';
+      log.warning('Abgleich: keine Serverliste, Prüfung der Geräte-Dateien verschoben');
+      return const [];
+    }
+    SyncProgress.problem = null;
     // Ist die Liste frisch und vollständig, gibt es fehlende Dateien auf dem Server nicht.
     // Sonst würde für jede neue Datei einzeln nachgefragt (tausende Anfragen).
     _trusted = null;
-    final listed = _listedAt;
-    if (listed != null && DateTime.now().difference(listed) < const Duration(minutes: 5)) {
-      _trusted = remoteFiles;
-    }
+    _trusted = remoteFiles;
 
     final syncFiles = <SaberSyncFile>[];
+    var checked = 0;
     var missing = 0;
     var newer = 0;
     await for (final localFile in FileManager.getRootDirectory().list(
@@ -60,6 +68,7 @@ class const SaberSyncInterface()
       if (localFile is! File) continue;
       if (localFile.path.endsWith('.feder-tmp')) continue;
 
+      if (++checked % 100 == 0) SyncProgress.local.value = SyncStep('Geräte-Dateien geprüft', checked);
       final syncFile = await getSyncFileFromLocalFile(localFile);
 
       final bestFile = await getBestFile(
@@ -100,6 +109,7 @@ class const SaberSyncInterface()
       }
     }
     _trusted = null;
+    SyncProgress.local.value = null;
     // Nur Anzahlen, keine Dateinamen: zeigt im Protokoll, warum hochgeladen wird.
     log.info('Abgleich: ${syncFiles.length} hochzuladen ($missing fehlen auf dem Server, $newer lokal neuer)');
     return syncFiles;
@@ -110,6 +120,14 @@ class const SaberSyncInterface()
     final client = SaberSyncInterface.client;
     if (client == null) return const [];
 
+    try {
+      return await _remoteChanges();
+    } finally {
+      SyncProgress.server.value = null;
+    }
+  }
+
+  Future<List<SaberSyncFile>> _remoteChanges() async {
     remoteFiles = await findRemoteFiles();
     if (remoteFiles.isEmpty) return const [];
 
@@ -163,6 +181,7 @@ class const SaberSyncInterface()
     for (var i = 0; i < candidates.length; i += 32) {
       final group = candidates.sublist(i, i + 32 > candidates.length ? candidates.length : i + 32);
       changedFiles.addAll((await Future.wait(group.map(check))).nonNulls);
+      SyncProgress.server.value = SyncStep('Server-Dateien verglichen', i + group.length, candidates.length);
       // Oberfläche zu Wort kommen lassen.
       await Future<void>.delayed(Duration.zero);
     }
@@ -231,7 +250,10 @@ class const SaberSyncInterface()
   }
 
   @override
-  Future<Uint8List> downloadRemoteFile(SaberSyncFile file) async {
+  Future<Uint8List> downloadRemoteFile(SaberSyncFile file) =>
+      SyncProgress.track(SyncProgress.failedDownloads, file.relativeLocalPath, () => _download(file));
+
+  Future<Uint8List> _download(SaberSyncFile file) async {
     if (file.remoteFile?.size == 0) {
       // Deleted file, handle in [writeLocalFile]
       return Uint8List(0);
@@ -376,7 +398,9 @@ class const SaberSyncInterface()
     SaberSyncFile file,
     // ignore: avoid_renaming_method_parameters
     Uint8List encryptedBytes,
-  ) async {
+  ) => SyncProgress.track(SyncProgress.failedUploads, file.relativeLocalPath, () => _upload(file, encryptedBytes));
+
+  Future<void> _upload(SaberSyncFile file, Uint8List encryptedBytes) async {
     DateTime lastModified;
     try {
       lastModified = file.localFile.lastModifiedSync();
@@ -496,6 +520,12 @@ class const SaberSyncInterface()
     remoteFiles = <WebDavFile>{};
     _listedAt = null;
     _trusted = null;
+    SyncProgress.reset();
+  }
+
+  static bool get _hasFreshList {
+    final listed = _listedAt;
+    return listed != null && DateTime.now().difference(listed) < const Duration(minutes: 5);
   }
 
   static Future<Set<WebDavFile>> findRemoteFiles() {
@@ -524,6 +554,7 @@ class const SaberSyncInterface()
         await client.webdav.mkcol(
           PathUri.parse(NextcloudClientExtension.appRootDirectoryPrefix),
         );
+        _listedAt = DateTime.now(); // neuer, leerer Ordner: Die Liste stimmt.
         return {};
       } else {
         log.severe('Failed to get list of remote files: $e', e, st);
@@ -553,7 +584,10 @@ class const SaberSyncInterface()
     if (response.statusCode != 207) {
       throw DynamiteStatusCodeException(await http.Response.fromStream(response));
     }
-    return readFileList(response.stream.transform(utf8.decoder));
+    return readFileList(
+      response.stream.transform(utf8.decoder),
+      onCount: (n) => SyncProgress.server.value = SyncStep('Dateiliste vom Server gelesen', n),
+    );
   }
 
   static Future<String> encryptPath(

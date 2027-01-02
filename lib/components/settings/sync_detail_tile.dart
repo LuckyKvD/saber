@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/nextcloud/sync_progress.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Einstellungen: ausführliche Sync-Anzeige (Stand, offene Dateien, Probleme).
@@ -80,15 +81,23 @@ class _SyncDetailTileState extends State<SyncDetailTile> {
     final corrupt = stows.fileSyncCorruptFiles.value.length;
     final deletes = stows.fileSyncPendingDeletes.value.length;
 
+    final step = SyncProgress.current;
+    final failedUp = SyncProgress.failedUploads.length;
+    final failedDown = SyncProgress.failedDownloads.length;
+    final problem = SyncProgress.problem;
+
     final String status;
     if (!loggedIn) {
       status = 'Nicht angemeldet';
     } else if (busy) {
-      status = 'Prüft den Server …';
-    } else if (up + down == 0) {
+      status = step == null ? 'Prüft den Server …' : step.text;
+    } else if (problem != null) {
+      status = problem;
+    } else if (up + down == 0 && failedUp + failedDown == 0) {
       status = 'Alles abgeglichen';
     } else {
-      status = '$up hochzuladen, $down herunterzuladen';
+      status = '$up hochzuladen, $down herunterzuladen'
+          '${failedUp + failedDown > 0 ? ', ${failedUp + failedDown} fehlgeschlagen' : ''}';
     }
 
     return ExpansionTile(
@@ -99,6 +108,18 @@ class _SyncDetailTileState extends State<SyncDetailTile> {
       subtitle: Text(status),
       childrenPadding: const EdgeInsets.only(bottom: 8),
       children: [
+        if (loggedIn && busy)
+          Padding(
+            key: const Key('sync-progress'),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: LinearProgressIndicator(value: step?.fraction),
+          ),
+        if (failedUp + failedDown > 0)
+          ListTile(
+            dense: true,
+            title: const Text('Fehlgeschlagen'),
+            subtitle: Text('Hochladen: $failedUp · Herunterladen: $failedDown. Feder versucht es von selbst erneut.'),
+          ),
         ListTile(
           dense: true,
           title: const Text('Konto'),

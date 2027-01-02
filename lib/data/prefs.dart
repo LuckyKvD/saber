@@ -513,6 +513,8 @@ class Stows {
   /// SIM-Karte für Anrufe aus Feder (Kennung von Android); leer = Standard des Telefons.
   final dialSim = PlainStow('dialSim', '');
   /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
+  /// Feder: Tagebucheinträge gleich zum Tippen öffnen (sonst zum Schreiben mit dem Stift).
+  final diaryTyping = PlainStow('diaryTyping', false);
   final diaryPaperImage = PlainStow('diaryPaperImage', 0);
   final diaryPaperOpacity = PlainStow('diaryPaperOpacity', 0.18);
   final wallpaperOpacity = PlainStow('wallpaperOpacity', 0.25, volatile: !_isOnMainIsolate);

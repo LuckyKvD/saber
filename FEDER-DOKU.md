@@ -3027,3 +3027,11 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Speicher: Tagebuch und Dateiübersicht laden sich bei vielen ankommenden Dateien höchstens alle zwei Sekunden neu statt bei jeder einzelnen.
 - Speicher: Der Serverabgleich prüft die Dateien in kleinen Päckchen statt alle gleichzeitig.
 - Speicher: Die Dateiliste des Servers wird schon beim Empfang häppchenweise ausgewertet; eine unvollständige Liste zählt nicht.
+
+## 2.26.0
+
+- Abgleich: Fortschritt in den Sync-Details und als Ring an der Wolke; fehlgeschlagene Übertragungen werden gezählt.
+- Abgleich: Eine gescheiterte Serverabfrage gilt nie mehr als „Datei fehlt“; die Prüfung wird dann verschoben.
+- Startseite: Online-Widgets (Nachrichten, Kino, Mail, Wetter, Kurse) melden fehlendes Internet.
+- Tablets: Im App-Menü „Im Fenster öffnen“ (hängt davon ab, ob Android den Fenstermodus zulässt).
+- Tagebuch: Umschalter Handschrift/Tippen; beim Tippen Hinweis, wenn die Seite gleich voll ist.

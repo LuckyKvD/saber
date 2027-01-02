@@ -28,6 +28,8 @@ Future<void> showAppMenu(BuildContext context, LauncherApp a, {VoidCallback? onM
       );
       final favorite = LauncherApi.favorites.value.contains(a.package);
       final hidden = LauncherApi.hidden.value.contains(a.package);
+      // Fenster lohnen nur auf großen Bildschirmen.
+      final tablet = MediaQuery.sizeOf(ctx).shortestSide >= 600;
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -36,6 +38,11 @@ Future<void> showAppMenu(BuildContext context, LauncherApp a, {VoidCallback? onM
               ListTile(title: Text(a.label, style: Theme.of(ctx).textTheme.titleMedium), subtitle: Text(a.package)),
               if (onMove != null) entry('app-move', Icons.open_with, 'Verschieben', onMove),
               if (onRemove != null) entry('app-remove', Icons.remove_circle_outline, removeLabel, onRemove),
+              if (tablet)
+                entry('app-window', Icons.picture_in_picture_alt_outlined, 'Im Fenster öffnen', () async {
+                  final hint = await LauncherApi.launchInWindow(a);
+                  if (hint != null) messenger.showSnackBar(SnackBar(content: Text(hint)));
+                }),
               entry('app-favorite-toggle', favorite ? Icons.star : Icons.star_border, favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', () {
                 final cur = LauncherApi.favorites.value;
                 if (!cur.contains(a.package) && cur.length >= LauncherFavorites.maxFavorites) {

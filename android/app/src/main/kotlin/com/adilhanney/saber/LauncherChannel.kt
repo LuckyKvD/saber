@@ -414,8 +414,13 @@ class LauncherChannel(private val activity: Activity) {
             val t = (m.heightPixels - h) / 2
             val o = android.app.ActivityOptions.makeBasic()
             o.setLaunchBounds(android.graphics.Rect(l, t, l + w, t + h))
-            android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
-            launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, o.toBundle())
+            // Zwei Wege: die versteckte Methode (oft gesperrt) und derselbe Wert direkt im Bündel.
+            try {
+                android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
+            } catch (_: Throwable) {}
+            val options = o.toBundle()
+            options.putInt("android.activity.windowingMode", 5)
+            launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, options)
             videoWindow()
             // Ohne dieses Systemmerkmal ignoriert Android den Fenstermodus; es wird in den Entwickleroptionen eingeschaltet.
             return if (activity.packageManager.hasSystemFeature("android.software.freeform_window_management")) null else "NOFEATURE"

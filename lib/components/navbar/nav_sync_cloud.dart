@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/nextcloud/sync_progress.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Kleine Sync-Wolke für die obere Leiste (Feder).
@@ -24,6 +25,7 @@ enum _Cloud { off, idle, busy, pending }
 class _NavSyncCloudState extends State<NavSyncCloud> {
   var _state = _Cloud.off;
   var _pending = 0;
+  SyncStep? _step;
   Timer? _timer;
   final _subs = <StreamSubscription<Object?>>[];
   var _ready = false;
@@ -63,10 +65,12 @@ class _NavSyncCloudState extends State<NavSyncCloud> {
     } on Object {
       state = _Cloud.off;
     }
-    if (state != _state || pending != _pending) {
+    final step = state == _Cloud.busy ? SyncProgress.current : null;
+    if (state != _state || pending != _pending || step?.text != _step?.text) {
       setState(() {
         _state = state;
         _pending = pending;
+        _step = step;
       });
     }
   }
@@ -97,7 +101,7 @@ class _NavSyncCloudState extends State<NavSyncCloud> {
     final (icon, tip) = switch (_state) {
       _Cloud.off => (Icons.cloud_off_outlined, 'Nicht mit Nextcloud verbunden'),
       _Cloud.idle => (Icons.cloud_done_outlined, 'Abgeglichen. Tippen: jetzt abgleichen'),
-      _Cloud.busy => (Icons.cloud_sync_outlined, 'Gleicht ab …'),
+      _Cloud.busy => (Icons.cloud_sync_outlined, _step?.text ?? 'Gleicht ab …'),
       _Cloud.pending => (Icons.cloud_upload_outlined, '$_pending Dateien offen. Tippen: jetzt abgleichen'),
     };
     return Tooltip(
@@ -122,7 +126,7 @@ class _NavSyncCloudState extends State<NavSyncCloud> {
                   ),
                 ),
               if (_state == _Cloud.busy)
-                const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 1.6, color: Color(0xFFE0B030))),
+                SizedBox(width: 30, height: 30, child: CircularProgressIndicator(value: _step?.fraction, strokeWidth: 1.6, color: const Color(0xFFE0B030))),
             ],
           ),
         ),

@@ -8,7 +8,7 @@ import 'package:xml/xml.dart';
 ///
 /// Wirft eine [FormatException], wenn die Antwort nicht vollständig ist: Eine abgeschnittene
 /// Liste darf nie als ganze gelten.
-Future<List<WebDavFile>> readFileList(Stream<String> xml, {int batch = 200}) async {
+Future<List<WebDavFile>> readFileList(Stream<String> xml, {int batch = 200, void Function(int)? onCount}) async {
   final rootStart = RegExp(r'<(?:([A-Za-z_][\w.-]*):)?multistatus\b[^>]*>');
   final files = <WebDavFile>[];
   final pending = StringBuffer();
@@ -24,6 +24,7 @@ Future<List<WebDavFile>> readFileList(Stream<String> xml, {int batch = 200}) asy
     files.addAll(WebDavMultistatus.fromXmlElement(document.rootElement).toWebDavFiles());
     pending.clear();
     count = 0;
+    onCount?.call(files.length);
   }
 
   await for (final part in xml) {

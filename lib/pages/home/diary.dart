@@ -579,6 +579,21 @@ class _DiaryPageState extends State<DiaryPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
           children: [
+            Center(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: stows.diaryTyping,
+                builder: (context, typing, _) => SegmentedButton<bool>(
+                  key: const Key('diary-input'),
+                  segments: const [
+                    ButtonSegment(value: false, icon: Icon(Icons.draw_outlined), label: Text('Handschrift')),
+                    ButtonSegment(value: true, icon: Icon(Icons.keyboard_outlined), label: Text('Tippen')),
+                  ],
+                  selected: {typing},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => stows.diaryTyping.value = s.first,
+                ),
+              ),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: Wrap(
