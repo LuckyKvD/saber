@@ -16,7 +16,8 @@ enum NoticeChannel {
   birthday('feder_geburtstag', 'Geburtstage', 'Geburtstage deiner Kontakte'),
   week('feder_wochenplan', 'Wochenplan', 'Montags: Rückblick und Vorschläge für die Woche'),
   mood('feder_befinden_dringend', 'Befinden (auffällig)', 'Kurze Frage, wie es dir geht'),
-  usage('feder_verbrauch', 'Verbrauch', 'Zählerstände zum Monatsende');
+  usage('feder_verbrauch', 'Verbrauch', 'Zählerstände zum Monatsende'),
+  diary('feder_tagebuch', 'Tagebuch', 'Einmal am Tag ein früherer Tag zum Nachlesen');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;
@@ -166,9 +167,10 @@ class LocalNoticePlatform implements NoticePlatform {
         NoticeChannel.week => AndroidNotificationCategory.recommendation,
         NoticeChannel.mood => AndroidNotificationCategory.recommendation,
         NoticeChannel.usage => AndroidNotificationCategory.recommendation,
+        NoticeChannel.diary => AndroidNotificationCategory.recommendation,
       },
       // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
-      visibility: r.channel == NoticeChannel.mail || r.channel == NoticeChannel.birthday || r.channel == NoticeChannel.week || r.channel == NoticeChannel.mood ? NotificationVisibility.private : null,
+      visibility: r.channel == NoticeChannel.mail || r.channel == NoticeChannel.birthday || r.channel == NoticeChannel.week || r.channel == NoticeChannel.mood || r.channel == NoticeChannel.diary ? NotificationVisibility.private : null,
       groupKey: r.group,
       timeoutAfter: r.timeout?.inMilliseconds,
       onlyAlertOnce: r.quiet,

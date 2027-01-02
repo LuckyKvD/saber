@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/diary.dart';
+import 'package:saber/data/notify/diary_daily.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/notify/notice_ack.dart';
 import 'package:saber/data/notify/notice_background.dart';
@@ -190,7 +192,7 @@ class Notices {
     final cover = (until ?? _clock().add(ReminderPlanner.horizon * 2)).millisecondsSinceEpoch;
     final old = <String, ({int id, int when})>{
       for (final e in ((state['sched'] as Map?) ?? const {}).entries)
-        if (!e.key.toString().startsWith('r:') && e.value is List && (e.value as List).length == 2)
+        if (!e.key.toString().startsWith('r:') && !e.key.toString().startsWith('d:') && e.value is List && (e.value as List).length == 2)
           e.key.toString(): (id: ((e.value as List)[0] as num).toInt(), when: ((e.value as List)[1] as num).toInt()),
     };
     final withEvents = stows.noticeEvents.value, withTasks = stows.noticeTasks.value;
@@ -248,7 +250,7 @@ class Notices {
       for (final p in planned) p.key: [p.id, p.when.millisecondsSinceEpoch],
       // Notiz-Erinnerungen plant [planNotes]; hier unangetastet lassen.
       for (final e in ((state['sched'] as Map?) ?? const {}).entries)
-        if (e.key.toString().startsWith('r:') || e.key.toString().startsWith('w:')) e.key.toString(): e.value,
+        if (e.key.toString().startsWith('r:') || e.key.toString().startsWith('w:') || e.key.toString().startsWith('d:')) e.key.toString(): e.value,
     };
     // Für die Erinnerungsliste (offline lesbar): Termine und Aufgaben mit ihrer Meldezeit.
     final sorted = [...planned]..sort((a, b) => a.when.compareTo(b.when));
@@ -475,6 +477,32 @@ class Notices {
     return planned.length;
   }
 
+  /// Plant die tägliche Tagebuch-Meldung neu. [entries] nur für Tests.
+  Future<int> planDiary({List<String>? entries}) async {
+    final List<PlannedNotice> planned;
+    try {
+      planned = stows.noticeDiary.value ? DiaryDaily.plan(entries: entries ?? await Diary.allEntries(), now: _clock(), minute: stows.noticeDiaryMinute.value) : const [];
+    } on Object catch (e, st) {
+      _log.warning('Tagebuch-Meldung: Planung fehlgeschlagen: $e', e, st);
+      return -1;
+    }
+    final state = await store.read();
+    final sched = <String, Object?>{for (final e in ((state['sched'] as Map?) ?? const {}).entries) e.key.toString(): e.value};
+    final keep = {for (final p in planned) p.key};
+    for (final k in sched.keys.where((k) => k.startsWith('d:') && !keep.contains(k)).toList()) {
+      final v = sched.remove(k);
+      // Schon gezeigte Meldungen bleiben stehen, nur künftige werden zurückgenommen.
+      if (v is List && v.length == 2 && (v[1] as num).toInt() > _clock().millisecondsSinceEpoch) await platform.cancel((v[0] as num).toInt());
+    }
+    for (final p in planned) {
+      await platform.schedule(NoticeRequest(id: p.id, title: p.title, body: p.body, channel: NoticeChannel.diary, payload: {...p.extra}), p.when);
+      sched[p.key] = [p.id, p.when.millisecondsSinceEpoch];
+    }
+    state['sched'] = sched;
+    await store.write(state);
+    return planned.length;
+  }
+
   /// Holt Termine und Aufgaben aus Nextcloud und plant neu.
   Future<int> refreshCalendar() async {
     await planNotes();
@@ -621,6 +649,7 @@ class Notices {
         case 'b':
         case 'g':
         case 'p':
+        case 'd':
           if (actionId == null) onOpen?.call(payload);
         case 'n':
           final ids = [for (final i in (payload['ids'] as List? ?? const [])) (i as num).toInt()];
@@ -649,6 +678,7 @@ class Notices {
     }
     await refreshCalendar();
     await checkNews();
+    await planDiary();
     await onPlanBirthdays?.call();
   }
 }

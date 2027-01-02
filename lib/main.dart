@@ -271,6 +271,11 @@ Future<void> startNotices() async {
         App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
       } else if (payload['k'] == 'b') {
         App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.remindersSubpage}));
+      } else if (payload['k'] == 'd') {
+        final path = payload['path'];
+        if (path is String && path.isNotEmpty && FileManager.doesFileExist('$path${Editor.extension}')) {
+          App._router.push(RoutePaths.editFilePath(path));
+        }
       } else if (payload['k'] == 'n') {
         kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
       } else if (payload['k'] == 'w') {
@@ -327,6 +332,9 @@ Future<void> startNotices() async {
       s.addListener(() => unawaited(apply(askPermission: true)));
     }
     stows.noticeEventLead.addListener(() => unawaited(apply()));
+    stows.noticeDiary.addListener(() => unawaited(n.planDiary()));
+    stows.noticeDiaryMinute.addListener(() => unawaited(n.planDiary()));
+    Future<void>.delayed(const Duration(seconds: 20), () => unawaited(n.planDiary()));
     // Notiz-Erinnerungen: Stand aller Geräte lesen, Änderungen anderer Geräte beobachten.
     final notes = NoteReminders.instance;
     notes.onChanged = () async {

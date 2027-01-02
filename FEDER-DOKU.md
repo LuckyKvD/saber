@@ -3043,3 +3043,9 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Meldefenster über anderen Apps und auf dem Sperrbildschirm: gestaltet wie das Sammelfenster in Feder, in der gewählten Farbmischung (hell und dunkel).
 - Dock: Lang drücken auf eine App öffnet das App-Menü, auf Tablets mit „Im Fenster öffnen“; dort auch „Aus dem Dock nehmen“.
 - Ortssuche (Tagebuch-Karte und Wetter): findet Orte auch mit Region, Postleitzahl oder „Gemeinde“ im Suchtext und zeigt den Landkreis.
+
+## 2.27.0
+
+- Spiele: Offiziersskat gegen den Computer (drei Stufen) oder zu zweit an einem Gerät, mit Sprachausgabe, gemerkten Partien, Bestenliste und Pokalen. Wertung wie beim Skat.
+- Tagebuch: „Früher heute“ zeigt den heutigen Tag aus früheren Jahren.
+- Tagebuch: einmal am Tag (19 Uhr, änderbar) eine Meldung mit einem zufälligen früheren Tag; Antippen öffnet ihn.

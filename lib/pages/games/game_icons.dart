@@ -4,7 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Welches Spiel das Symbol zeigt.
-enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein, pyrojet, tiefenlicht }
+enum GameIconKind { solitaer, maumau, skat, offiziersskat, schach, dame, ludo, schebulon, backgammon, sperrstein, pyrojet, tiefenlicht }
 
 /// Selbst gezeichnetes Symbol je Spiel (eigene Formen, keine fremden Bilder).
 class GameIcon extends StatelessWidget {
@@ -36,6 +36,8 @@ class GameIconPainter extends CustomPainter {
         _fan(canvas, const ['7', '♥', '8'], small: false);
       case GameIconKind.skat:
         _skat(canvas);
+      case GameIconKind.offiziersskat:
+        _offiziersskat(canvas);
       case GameIconKind.schach:
         _pawn(canvas);
       case GameIconKind.dame:
@@ -119,6 +121,17 @@ class GameIconPainter extends CustomPainter {
       final rr = RRect.fromRectAndRadius(r, const Radius.circular(3));
       c.drawRRect(rr, Paint()..color = const Color(0xFF0D47A1));
       c.drawRRect(rr, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 1.5);
+    }
+  }
+
+  void _offiziersskat(Canvas c) {
+    // Zwei Reihen Auslage: offene Karte auf verdeckter.
+    const glyphs = ['♠', '♥'];
+    for (var i = 0; i < 2; i++) {
+      final under = RRect.fromRectAndRadius(Rect.fromLTWH(20 + i * 36.0, 30, 30, 44), const Radius.circular(3));
+      c.drawRRect(under, Paint()..color = const Color(0xFF0D47A1));
+      c.drawRRect(under, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 1.5);
+      _cardAt(c, Rect.fromLTWH(14 + i * 36.0, 22, 30, 44), glyphs[i], fs: 22);
     }
   }
 

@@ -204,6 +204,51 @@ class _DiaryPageState extends State<DiaryPage> {
     if (choice != null) await _openEntry(choice);
   }
 
+  /// Der heutige Tag in früheren Jahren, zum Antippen und Lesen.
+  Future<void> _onThisDay() async {
+    final today = DateTime.now();
+    final found = Diary.onThisDay(await Diary.allEntries(), today);
+    if (!mounted) return;
+    final title = '${today.day}. ${_months[today.month - 1]} in früheren Jahren';
+    if (found.isEmpty) return _snack('Zum ${today.day}. ${_months[today.month - 1]} gibt es noch keine Einträge aus früheren Jahren.');
+    final choice = await showModalBottomSheet<String>(
+      useRootNavigator: false,
+      isScrollControlled: true,
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.75),
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: found.length + 1,
+            itemBuilder: (_, i) {
+              if (i == 0) return ListTile(title: Text(title, style: Theme.of(sheet).textTheme.titleMedium));
+              final path = found[i - 1];
+              final year = Diary.dayFromName(Diary.baseName(path))!.year;
+              final age = today.year - year;
+              return ListTile(
+                key: Key('onthisday-$year-$i'),
+                leading: SizedBox.square(
+                  dimension: 56,
+                  child: FutureBuilder(
+                    future: Diary.calendarPhoto(path),
+                    builder: (_, s) => s.data == null
+                        ? const Icon(Icons.menu_book)
+                        : ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: 200)),
+                  ),
+                ),
+                title: Text('$year${Diary.parseName(Diary.baseName(path))!.rest}'),
+                subtitle: Text(age == 1 ? 'vor einem Jahr' : 'vor $age Jahren'),
+                onTap: () => Navigator.of(sheet).pop(path),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    if (choice != null && mounted) await _openEntry(choice);
+  }
+
   Future<void> _openEntry(String path) async {
     await context.push(RoutePaths.editFilePath(path));
     if (mounted) _reload();
@@ -598,6 +643,12 @@ class _DiaryPageState extends State<DiaryPage> {
               alignment: Alignment.centerRight,
               child: Wrap(
                 children: [
+                  TextButton.icon(
+                    key: const Key('diary-onthisday'),
+                    icon: const Icon(Icons.history),
+                    label: const Text('Früher heute'),
+                    onPressed: () => unawaited(_onThisDay()),
+                  ),
                   TextButton.icon(
                     key: const Key('diary-export'),
                     icon: const Icon(Icons.picture_as_pdf),

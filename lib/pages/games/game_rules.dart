@@ -2,6 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Regelblätter für die Spiele: Überschrift und Text je Abschnitt.
 const gameRules = <String, List<(String, String)>>{
+  'offskat': [
+    ('Aufbau', 'Zwei Spieler, 32 Karten. Jeder hat acht Stapel: unten eine verdeckte, darauf eine offene Karte.'),
+    ('Ansage', 'Vorhand sieht zuerst nur vier ihrer offenen Karten und sagt Trumpf an: Kreuz, Pik, Herz, Karo oder Grand (nur Buben). Danach wird alles aufgedeckt, Vorhand spielt aus.'),
+    ('Stiche', 'Gespielt werden nur offene Karten. Bedienen ist Pflicht wie beim Skat. Nach jedem Stich werden freigewordene verdeckte Karten umgedreht. Der Stichgewinner spielt aus.'),
+    ('Gewonnen', 'Wer angesagt hat, braucht 61 von 120 Augen (Ass 11, Zehn 10, König 4, Dame 3, Bube 2).'),
+    ('Wertung', 'Grundwert (Karo 9, Herz 10, Pik 11, Kreuz 12, Grand 24) mal Spitzen plus 1, je plus 1 für Schneider und Schwarz. Gewonnen zählt der Wert, verloren wird der doppelte Wert abgezogen. Die Vorhand wechselt von Spiel zu Spiel.'),
+  ],
   'skat': [
     ('Ziel', 'Drei Spieler, 32 Karten, jeder bekommt 10, zwei liegen im Skat. Einer spielt als Alleinspieler gegen die beiden anderen. Gewonnen hat er, wenn er mindestens 61 von 120 Augen holt (Ass 11, Zehn 10, König 4, Dame 3, Bube 2, die Übrigen 0). Bei Null gewinnt er, wenn er keinen Stich macht.'),
     ('Reihenfolge', 'Links vom Geber sitzt Vorhand und spielt die erste Karte aus. Danach kommt Mittelhand, der Geber ist Hinterhand. Gereizt wird zuerst zwischen Mittelhand (sagt) und Vorhand (hört), dann zwischen dem Sieger und Hinterhand.'),

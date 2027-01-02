@@ -1015,6 +1015,9 @@ class Stows {
   final noticeBirthdays = PlainStow('noticeBirthdays', true, volatile: !_isOnMainIsolate);
   final birthdayMinute = PlainStow('birthdayMinute', 9 * 60, volatile: !_isOnMainIsolate);
   final birthdayShown = PlainStow('birthdayShown', '', volatile: !_isOnMainIsolate);
+  /// Tagebuch: einmal am Tag ein früherer Tag, Uhrzeit in Minuten seit Mitternacht.
+  final noticeDiary = PlainStow('noticeDiary', true, volatile: !_isOnMainIsolate);
+  final noticeDiaryMinute = PlainStow('noticeDiaryMinute', 19 * 60, volatile: !_isOnMainIsolate);
   final noticeWeek = PlainStow('noticeWeek', true, volatile: !_isOnMainIsolate);
   final popupWeek = PlainStow('popupWeek', true, volatile: !_isOnMainIsolate);
   /// Verbrauch: Erinnerung zum Monatsende, Fenster dazu, „Später“ (ms) und zuletzt nachgeholter Tag.

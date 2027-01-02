@@ -21,6 +21,7 @@ import 'package:saber/pages/games/pyrojet_page.dart';
 import 'package:saber/pages/games/tiefenlicht/tl_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/schebulon_page.dart';
+import 'package:saber/pages/games/offiziersskat_page.dart';
 import 'package:saber/pages/games/skat_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/sperrstein_page.dart';
@@ -145,6 +146,7 @@ class _GamesPageState extends State<GamesPage> {
             'solitaer': tile('solitaer', GameIconKind.solitaer, 'Solitär', 'Klondike, 1 oder 3 Karten ziehen', const Color(0xFF2E7D32), const Color(0xFF1B5E20), () => const DockQuiet(child: SolitaerPage())),
             'maumau': tile('maumau', GameIconKind.maumau, 'Mau-Mau', 'Du gegen drei Computerspieler', const Color(0xFF00897B), const Color(0xFF00574B), () => const DockQuiet(child: MauMauPage())),
             'skat': tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const DockQuiet(child: SkatPage())),
+            'offskat': tile('offskat', GameIconKind.offiziersskat, 'Offiziersskat', 'Zu zweit mit offener Auslage', const Color(0xFF3949AB), const Color(0xFF1A237E), () => const DockQuiet(child: OffiziersskatPage())),
             'schach': tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const DockQuiet(child: ChessPage())),
             'dame': tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DockQuiet(child: DamePage())),
             'ludo': tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const DockQuiet(child: LudoPage())),

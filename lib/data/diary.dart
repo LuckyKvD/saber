@@ -383,6 +383,15 @@ abstract class Diary {
     return list;
   }
 
+  /// Einträge vom selben Kalendertag wie [today] aus früheren Jahren, neueste zuerst.
+  static List<String> onThisDay(List<String> entries, DateTime today) {
+    final found = <(String, DateTime)>[
+      for (final e in entries)
+        if (dayFromName(baseName(e)) case final d? when d.month == today.month && d.day == today.day && d.year < today.year) (e, d),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final f in found) f.$1];
+  }
+
   /// Teilt [items] in Stücke zu höchstens [size] Elementen (für speichersparenden PDF-Export).
   static List<List<T>> chunks<T>(List<T> items, int size) => [
     for (var i = 0; i < items.length; i += size) items.sublist(i, i + size > items.length ? items.length : i + size),

@@ -71,6 +71,25 @@ class NoticeSettingsTile extends StatelessWidget {
         ),
         const _BirthdayTimeTile(),
         SettingsSwitch(
+          title: 'Tagebuch: ein Tag am Tag',
+          subtitle: 'Einmal täglich ein zufälliger früherer Eintrag zum Nachlesen. In der Meldung steht nur das Datum.',
+          icon: Icons.auto_stories_outlined,
+          pref: stows.noticeDiary,
+        ),
+        ValueListenableBuilder(
+          valueListenable: stows.noticeDiaryMinute,
+          builder: (context, minute, _) => ListTile(
+            key: const Key('diary-notice-time'),
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('Tagebuch-Meldung: Uhrzeit'),
+            subtitle: Text('${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')} Uhr'),
+            onTap: () async {
+              final picked = await showTimePicker(context: context, initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60));
+              if (picked != null) stows.noticeDiaryMinute.value = picked.hour * 60 + picked.minute;
+            },
+          ),
+        ),
+        SettingsSwitch(
           title: 'Wochenplan: Meldung am Montag',
           subtitle: 'Vorschläge und Rückblick, sobald du Vorhaben angelegt oder den KI-Wochenplan eingeschaltet hast.',
           icon: Icons.event_note_outlined,

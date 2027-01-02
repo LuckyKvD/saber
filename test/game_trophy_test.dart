@@ -17,7 +17,7 @@ void main() {
   });
 
   test('Jedes Spiel hat mindestens acht Erfolge, alle Kennungen sind eindeutig', () {
-    expect(gameTrophies.length, 12);
+    expect(gameTrophies.length, 13);
     expect(gameTrophies.values.every((l) => l.length >= 8), isTrue);
     final ids = [for (final l in gameTrophies.values) for (final t in l) t.trophy.id];
     expect(ids.toSet().length, ids.length);
