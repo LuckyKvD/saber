@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/nextcloud/propfind_stream.dart';
 
 String entry(int i) =>
-    '<d:response><d:href>/remote.php/dav/files/u/Feder/f$i.bin</d:href>'
+    '<d:response><d:href>/remote.php/webdav/Feder/f$i.bin</d:href>'
     '<d:propstat><d:prop><d:getlastmodified>Fri, 01 Jan 2027 10:00:00 GMT</d:getlastmodified>'
     '<d:getcontentlength>$i</d:getcontentlength></d:prop>'
     '<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
