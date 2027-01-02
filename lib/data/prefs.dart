@@ -1140,6 +1140,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Heimatort der Tagebuch-Karte (JSON wie ein Wetter-Ort), nur auf diesem Gerät.
+  final diaryHome = PlainStow(
+    'diaryHome',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Gemerkte Wetter-Orte (JSON-Liste, höchstens 5) für das Wetter-Fenster und die Warnungen.
   final weatherPlaces = PlainStow(
     'weatherPlaces',

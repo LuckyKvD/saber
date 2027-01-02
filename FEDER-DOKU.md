@@ -3036,3 +3036,4 @@ Der Wächter griff nicht, solange ein Eingabefeld den Fokus behielt. Jetzt fragt
 - Tablets: Im App-Menü „Im Fenster öffnen“ (hängt davon ab, ob Android den Fenstermodus zulässt).
 - Tagebuch: Umschalter Handschrift/Tippen; beim Tippen Hinweis, wenn die Seite gleich voll ist.
 - Sammelfenster für neue Nachrichten neu gestaltet: Karten mit Farbe je Art, Knöpfe mit Symbolen.
+- Tagebuch-Karte: eigener Heimatort (nur auf dem Gerät), gestrichelte Bögen zu den Orten mit der Luftlinie.
